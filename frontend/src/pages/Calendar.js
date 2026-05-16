@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CalendarSkeletons, ErrorState } from '../components/StateUI';
+import { scheduleActiveOnDate, getSchedulesForDate } from '../utils/scheduleFilter';
 import './Calendar.css';
 
 /* ================================================================
@@ -20,45 +21,6 @@ function getCalendarDays(year, month) {
   for (let d = 1; d <= daysInMonth; d++) days.push(d);
   while (days.length % 7 !== 0) days.push(null);
   return days;
-}
-
-function scheduleActiveOnDate(sch, year, month, day) {
-  const days = sch.repeatDays ?? sch.routineRule?.daysOfWeek ?? [];
-  const target = new Date(year, month, day);
-
-  // 루틴 일정: 시작일 이후 + daysOfWeek 요일 매칭
-  if (days.length > 0) {
-    // 시작일 결정: startDate 필드 우선, 없으면 arrivalTime의 yyyy-mm-dd
-    let startDate = null;
-    if (sch.startDate) {
-      const [sy, sm, sd] = sch.startDate.split('-').map(Number);
-      startDate = new Date(sy, sm - 1, sd);
-    } else if (sch.arrivalTime) {
-      const arr = new Date(sch.arrivalTime);
-      startDate = new Date(arr.getFullYear(), arr.getMonth(), arr.getDate());
-    }
-    if (startDate && target < startDate) return false;
-
-    if (sch.endDate) {
-      const [ey, em, ed] = sch.endDate.split('-').map(Number);
-      if (target > new Date(ey, em - 1, ed)) return false;
-    }
-    const dow = target.getDay();
-    return days.some(d => DAY_NUM[d] === dow);
-  }
-
-  // 단발성 일정: arrivalTime 날짜와 일치하는 날에만 표시
-  if (!sch.arrivalTime) return false;
-  const arr = new Date(sch.arrivalTime);
-  return (
-    arr.getFullYear() === year &&
-    arr.getMonth() === month &&
-    arr.getDate() === day
-  );
-}
-
-function getSchedulesForDate(schedules, year, month, day) {
-  return schedules.filter(s => scheduleActiveOnDate(s, year, month, day));
 }
 
 function hasSchedule(schedules, year, month, day) {

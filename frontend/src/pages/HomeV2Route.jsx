@@ -1,14 +1,37 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { usePushNotification } from '../hooks/usePushNotification';
 import { api } from '../api';
+import { scheduleActiveOnDate } from '../utils/scheduleFilter';
 import ScheduleCard from '../components/ScheduleCard';
 import KakaoMap from '../components/KakaoMap';
 import { HomeSkeletons, HomeEmpty, ErrorState } from '../components/StateUI';
 import './HomeV2Route.css';
 import '../components/RouteCard.css';
+
+const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+
+function startOfDay(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function calendarDayDiff(a, b) {
+  const da = startOfDay(a);
+  const db = startOfDay(b);
+  return Math.round((db - da) / 86400000);
+}
+
+function formatDateLabel(date) {
+  const today = startOfDay(new Date());
+  const diff = calendarDayDiff(today, date);
+  if (diff === 0) return '오늘';
+  if (diff === 1) return '내일';
+  if (diff === 2) return '모레';
+  const dow = DAY_LABELS[date.getDay()];
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${dow})`;
+}
 
 function calcReminderTime(departureTime, offsetMinutes) {
   if (!departureTime) return '--:--';
@@ -62,12 +85,13 @@ export default function HomeNoMap() {
 
   const [uiState, setUiState] = useState('loading');
   const [nickname, setNickname] = useState('');
-  const [schedules, setSchedules] = useState([]);   // 오늘 일정 목록
+  const [schedules, setSchedules] = useState([]);   // BE 응답 전체 (전 기간)
   const [routeMap, setRouteMap]   = useState({});    // scheduleId → route data
   const [activeIdx, setActiveIdx] = useState(0);
   const [hoverSide, setHoverSide] = useState(null);
   const [busExpanded, setBusExpanded] = useState(false);
   const [tlOpen, setTlOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
   const touchStartX = useRef(null);
 
   const fetchData = useCallback(async () => {
@@ -129,9 +153,42 @@ export default function HomeNoMap() {
 
   const retry = () => fetchData();
 
+  // selectedDate 기준 필터링 (전체 schedules → 그 날 활성인 일정만)
+  const schedulesForSelectedDate = useMemo(
+    () => schedules.filter(s =>
+      scheduleActiveOnDate(s, selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+    ),
+    [schedules, selectedDate]
+  );
+
+  // selectedDate 가 바뀌면 캐러셀 인덱스/펼침 상태 초기화
+  useEffect(() => {
+    setActiveIdx(0);
+    setBusExpanded(false);
+  }, [selectedDate]);
+
+  // 날짜 네비게이션 핸들러
+  const today = useMemo(() => startOfDay(new Date()), []);
+  const isPrevDisabled = calendarDayDiff(today, selectedDate) <= 0;
+  const prevDay = () => {
+    if (isPrevDisabled) return;
+    setSelectedDate(d => {
+      const next = new Date(d);
+      next.setDate(d.getDate() - 1);
+      return next;
+    });
+  };
+  const nextDay = () => {
+    setSelectedDate(d => {
+      const next = new Date(d);
+      next.setDate(d.getDate() + 1);
+      return next;
+    });
+  };
+
   // 캐러셀 데이터 구성
-  const total = schedules.length;
-  const currentSch = schedules[activeIdx] ?? null;
+  const total = schedulesForSelectedDate.length;
+  const currentSch = schedulesForSelectedDate[activeIdx] ?? null;
   const currentRoute = currentSch ? routeMap[currentSch.scheduleId] : null;
   const segments = currentRoute?.route?.segments ?? [];
   const route = currentRoute?.route ?? null;
@@ -183,7 +240,7 @@ export default function HomeNoMap() {
     const [h, m] = t.split(':').map(Number);
     return h * 60 + m;
   };
-  const sortedSchedules = [...schedules].sort((a, b) =>
+  const sortedSchedules = [...schedulesForSelectedDate].sort((a, b) =>
     toMins(a.recommendedDepartureTime || a.arrivalTime) - toMins(b.recommendedDepartureTime || b.arrivalTime)
   );
   const nextSchIdx = sortedSchedules.findIndex(s =>
@@ -209,11 +266,39 @@ export default function HomeNoMap() {
         {uiState === 'error'   && <ErrorState onRetry={retry} />}
         {uiState === 'empty'   && <HomeEmpty onCalendar={() => navigate('/calendar')} />}
 
-        {uiState === 'ready' && currentSch && (
+        {uiState === 'ready' && (
           <div className="hnm__grid">
 
             {/* 왼쪽 — 일정 카드 + 벤토 */}
             <div className="hnm__info-col">
+
+              {/* 날짜 네비게이션 (카드 캐러셀 바로 위) */}
+              <div className="hnm__date-nav">
+                <button
+                  className="hnm__date-arrow"
+                  onClick={prevDay}
+                  disabled={isPrevDisabled}
+                  aria-label="이전 날짜"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="2.2"
+                      strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </button>
+                <span className="hnm__date-label">{formatDateLabel(selectedDate)}</span>
+                <button
+                  className="hnm__date-arrow"
+                  onClick={nextDay}
+                  aria-label="다음 날짜"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="2.2"
+                      strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+
+            {currentSch ? (<>
 
               {/* 일정 카드 캐러셀 */}
               <div
@@ -228,7 +313,7 @@ export default function HomeNoMap() {
                   className="home__sch-track"
                   style={{ transform: `translateX(calc(-${activeIdx} * 100%))` }}
                 >
-                  {schedules.map((sch, i) => (
+                  {schedulesForSelectedDate.map((sch, i) => (
                     <div key={sch.scheduleId} className="home__sch-slide">
                       <ScheduleCard
                         schedule={{
@@ -269,7 +354,7 @@ export default function HomeNoMap() {
 
                 {total > 1 && (
                   <div className="home__dots">
-                    {schedules.map((sch, i) => (
+                    {schedulesForSelectedDate.map((sch, i) => (
                       <button
                         key={sch.scheduleId}
                         className={`home__dot${i === activeIdx ? ' home__dot--on' : ''}`}
@@ -292,12 +377,12 @@ export default function HomeNoMap() {
                 </div>
               </div>
 
-              {/* 오늘의 일정 타임라인 */}
+              {/* 선택 날짜 일정 타임라인 */}
               <div className={`home__today-tl${tlOpen ? ' home__today-tl--open' : ''}`}>
                 <div className="home__today-tl__inner">
                   <div className="home__today-tl__header">
-                    <span className="home__today-tl__label">오늘의 일정</span>
-                    <span className="home__today-tl__count">{schedules.length}개</span>
+                    <span className="home__today-tl__label">{formatDateLabel(selectedDate)} 일정</span>
+                    <span className="home__today-tl__count">{schedulesForSelectedDate.length}개</span>
                   </div>
                   {sortedSchedules.map((sch, i) => {
                     const arrMins = toMins(sch.arrivalTime);
@@ -468,6 +553,11 @@ export default function HomeNoMap() {
                   </div>
                 </section>
               )}
+
+            </>) : (
+              /* 선택된 날짜에 일정 없음 — Work 3에서 styled card로 교체 예정 */
+              <p className="hnm__empty-day-placeholder">이 날은 일정이 없어요</p>
+            )}
 
             </div>{/* hnm__info-col */}
 
