@@ -58,19 +58,39 @@ function getGreeting() {
   return '늦은 시간이네요';
 }
 
-function calcMinutesUntil(isoTime) {
-  if (!isoTime) return null;
+/**
+ * 출발까지 남은 시간을 카드에 표시할 텍스트로 변환.
+ *
+ * 기준: 달력상 며칠 차이 (자정을 넘으면 "내일", 그 다음 "모레"/"N일 후").
+ * 시간(hour) 차이가 아니라 날짜(date) 차이로 판정 — 지금이 23시이고 출발이
+ * 내일 1시면 실제 2시간 차이지만 날짜는 다르므로 "내일".
+ *
+ * @param {string|null} isoTime
+ * @returns {{ lines: string[], unit: string }}  unit 은 ScheduleCard 의
+ *   countdown-unit 자리에 들어감 (기본 "후 출발", 일 단위는 "출발")
+ */
+function formatDeparture(isoTime) {
+  if (!isoTime) return { lines: ['—'], unit: '후 출발' };
   const now = new Date();
   const target = new Date(isoTime);
-  const diff = Math.round((target - now) / 60000);
-  return diff > 0 ? diff : null;
-}
+  const dayDiff = Math.round(
+    (new Date(target.getFullYear(), target.getMonth(), target.getDate())
+      - new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    ) / 86400000
+  );
 
-function formatDepartureLines(minutes) {
-  if (minutes == null) return ['—'];
-  if (minutes < 60) return [`${minutes}분`];
-  const h = Math.round(minutes / 60);
-  return [`약 ${h}시간`];
+  // 같은 날 (또는 과거): 기존 분/시간 표기 유지
+  if (dayDiff <= 0) {
+    const diffMin = Math.round((target - now) / 60000);
+    if (diffMin <= 0) return { lines: ['—'], unit: '후 출발' };
+    if (diffMin < 60) return { lines: [`${diffMin}분`], unit: '후 출발' };
+    return { lines: [`약 ${Math.round(diffMin / 60)}시간`], unit: '후 출발' };
+  }
+
+  // 다음 날 이후: 일 단위. "후" 는 라벨 안에 포함하고 unit 은 "출발" 만
+  if (dayDiff === 1) return { lines: ['내일'],         unit: '출발' };
+  if (dayDiff === 2) return { lines: ['모레'],         unit: '출발' };
+  return                    { lines: [`${dayDiff}일 후`], unit: '출발' };
 }
 
 const MY_LOCATION = { lat: 37.661, lng: 127.012 };
@@ -313,21 +333,25 @@ export default function HomeNoMap() {
                   className="home__sch-track"
                   style={{ transform: `translateX(calc(-${activeIdx} * 100%))` }}
                 >
-                  {schedulesForSelectedDate.map((sch, i) => (
-                    <div key={sch.scheduleId} className="home__sch-slide">
-                      <ScheduleCard
-                        schedule={{
-                          title: sch.title,
-                          arrivalTime: extractTime(sch.arrivalTime),
-                          originName: sch.origin?.name ?? '',
-                          destinationName: sch.destination?.name ?? '',
-                        }}
-                        departureTime={extractTime(sch.recommendedDepartureTime || sch.userDepartureTime)}
-                        departureMinutes={formatDepartureLines(calcMinutesUntil(sch.recommendedDepartureTime || sch.userDepartureTime))}
-                        bufferMinutes={sch.reminderOffsetMinutes}
-                      />
-                    </div>
-                  ))}
+                  {schedulesForSelectedDate.map((sch, i) => {
+                    const dep = formatDeparture(sch.recommendedDepartureTime || sch.userDepartureTime);
+                    return (
+                      <div key={sch.scheduleId} className="home__sch-slide">
+                        <ScheduleCard
+                          schedule={{
+                            title: sch.title,
+                            arrivalTime: extractTime(sch.arrivalTime),
+                            originName: sch.origin?.name ?? '',
+                            destinationName: sch.destination?.name ?? '',
+                          }}
+                          departureTime={extractTime(sch.recommendedDepartureTime || sch.userDepartureTime)}
+                          departureMinutes={dep.lines}
+                          departureUnit={dep.unit}
+                          bufferMinutes={sch.reminderOffsetMinutes}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <button

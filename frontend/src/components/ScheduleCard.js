@@ -1,7 +1,7 @@
 import React from 'react';
 import './ScheduleCard.css';
 
-function ScheduleCard({ schedule, departureTime, departureMinutes, bufferMinutes, weather }) {
+function ScheduleCard({ schedule, departureTime, departureMinutes, departureUnit = '후 출발', bufferMinutes, weather }) {
   return (
     <div className="schedule-card">
       <div className="schedule-card__left">
@@ -32,7 +32,7 @@ function ScheduleCard({ schedule, departureTime, departureMinutes, bufferMinutes
           {(Array.isArray(departureMinutes) ? departureMinutes : [departureMinutes]).map((line, i) => (
             <span key={i} className="schedule-card__countdown-num">{line}</span>
           ))}
-          <span className="schedule-card__countdown-unit">후 출발</span>
+          <span className="schedule-card__countdown-unit">{departureUnit}</span>
         </div>
       </div>
     </div>
