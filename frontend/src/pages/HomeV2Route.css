@@ -708,11 +708,19 @@
   text-align: center;
 }
 
-.hnm__empty-day-placeholder {
+/* 선택 날짜에 일정이 없을 때 표시되는 작은 카드 — Calendar EmptyDayCard 와 동일 톤 */
+.hnm__empty-day {
+  background: #FAF5EF;
+  border-radius: 14px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
+}
+
+.hnm__empty-day__text {
   font-size: 14px;
   color: #888;
-  text-align: center;
-  margin: 24px 0 0;
+  margin: 0;
 }
 
 [data-theme="dark"] .hnm__date-arrow {
@@ -723,4 +731,5 @@
   background: #3a3530;
 }
 [data-theme="dark"] .hnm__date-label { color: #e8e4dc; }
-[data-theme="dark"] .hnm__empty-day-placeholder { color: #888; }
+[data-theme="dark"] .hnm__empty-day { background: #2A2825; box-shadow: none; }
+[data-theme="dark"] .hnm__empty-day__text { color: #888; }

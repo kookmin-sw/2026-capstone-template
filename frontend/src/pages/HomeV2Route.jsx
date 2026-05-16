@@ -579,8 +579,13 @@ export default function HomeNoMap() {
               )}
 
             </>) : (
-              /* 선택된 날짜에 일정 없음 — Work 3에서 styled card로 교체 예정 */
-              <p className="hnm__empty-day-placeholder">이 날은 일정이 없어요</p>
+              <div className="hnm__empty-day">
+                <p className="hnm__empty-day__text">
+                  {calendarDayDiff(today, selectedDate) === 0
+                    ? '오늘 일정이 없어요!'
+                    : '이 날은 일정이 없어요'}
+                </p>
+              </div>
             )}
 
             </div>{/* hnm__info-col */}
