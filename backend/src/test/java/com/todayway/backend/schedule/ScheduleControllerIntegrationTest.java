@@ -491,4 +491,91 @@ class ScheduleControllerIntegrationTest {
                 // recommendedDepartureTime 이 null (ODsay 실패) 이라 자동 채움도 X → autoFilled=false → reliable=true
                 .andExpect(jsonPath("$.data.departureAdviceReliable").value(true));
     }
+
+    /**
+     * v1.1.40 R4 — clamp 분기 회귀 가드. ODsay 성공 후 {@code reminderAt} 이 NOW() 보다 과거가
+     * 되는 케이스 (가까운 일정 + 큰 offset). dispatcher 5분 폴링 윈도우 silent 누락 차단의 직접 동기.
+     *
+     * <p>설계: arrival=NOW+60min, offset=30 → recommendedDepartureTime=arrival-35min=NOW+25min →
+     * reminderAt=NOW-5min (과거). floor(NOW+60s) 로 clamp → 응답 {@code reminderClamped=true}.
+     */
+    @Test
+    void create_whenReminderAtInPast_returnsReminderClampedTrue() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            s.updateRouteInfo(
+                    35,
+                    s.getArrivalTime().minusMinutes(35),
+                    "{\"path\":[]}",
+                    OffsetDateTime.now(KST)
+            );
+            return true;
+        });
+
+        String accessToken = signupAndGetToken("schclamp01", "클램프");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        String body = """
+                {
+                  "title": "과거 reminderAt clamp",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 30
+                }
+                """.formatted(depart, arrival);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reminderClamped").value(true))
+                .andExpect(jsonPath("$.data.reminderSkipped").value(false));
+    }
+
+    /**
+     * v1.1.40 R4-Q2 — skip 분기 회귀 가드. {@code arrivalTime} 자체가 너무 가까워 ceiling
+     * ({@code arrival-1min}) 이 floor ({@code NOW()+60s}) 보다 전인 경우 의미 있는 알림 불가능 →
+     * {@code reminderAt=null} override + {@code reminderSkipped=true}.
+     */
+    @Test
+    void create_whenArrivalTooSoon_returnsReminderSkippedTrue() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            // estimatedDuration 1분 — recommendedDepartureTime = arrival-1min
+            s.updateRouteInfo(
+                    1,
+                    s.getArrivalTime().minusMinutes(1),
+                    "{\"path\":[]}",
+                    OffsetDateTime.now(KST)
+            );
+            return true;
+        });
+
+        String accessToken = signupAndGetToken("schskip01", "스킵");
+        // arrival=NOW+90s → ceiling=NOW+30s, floor=NOW+60s → ceiling < floor → skip
+        // depart=arrival-30s 로 검증 (depart < arrival) 통과
+        OffsetDateTime arrival = OffsetDateTime.now(KST).plusSeconds(90);
+        OffsetDateTime depart = arrival.minusSeconds(30);
+        String body = """
+                {
+                  "title": "임박 arrival skip",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5
+                }
+                """.formatted(depart, arrival);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reminderClamped").value(false))
+                .andExpect(jsonPath("$.data.reminderSkipped").value(true));
+    }
 }

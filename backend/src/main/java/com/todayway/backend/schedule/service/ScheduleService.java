@@ -290,7 +290,7 @@ public class ScheduleService {
         OffsetDateTime reminderAt = s.getReminderAt();
         if (reminderAt == null) {
             // ODsay 실패 / 자동 계산 미적용 등 — 가드 무의미
-            return ClampResult.none();
+            return ClampResult.NONE;
         }
         OffsetDateTime now = OffsetDateTime.now(KST);
         OffsetDateTime floor = now.plusSeconds(60);
@@ -300,20 +300,23 @@ public class ScheduleService {
         if (ceiling != null && ceiling.isBefore(floor)) {
             // arrivalTime 자체가 너무 가까움 — 알림 불가능
             s.overrideReminderAt(null);
-            return ClampResult.skipped();
+            return ClampResult.SKIPPED;
         }
         if (reminderAt.isBefore(floor)) {
             s.overrideReminderAt(floor);
-            return ClampResult.clamped();
+            return ClampResult.CLAMPED;
         }
         // 정상 (또는 ceiling 가드 무관 케이스 — arrivalTime null 흐름)
-        return ClampResult.none();
+        return ClampResult.NONE;
     }
 
-    private record ClampResult(boolean clamped, boolean skipped) {
-        static ClampResult none()    { return new ClampResult(false, false); }
-        static ClampResult clamped() { return new ClampResult(true,  false); }
-        static ClampResult skipped() { return new ClampResult(false, true);  }
+    // v1.1.40 hotfix — record(boolean clamped, boolean skipped) 가 자동 생성 accessor 와
+    // 동명 static 팩토리가 충돌해 compileJava 실패 (CI). 3 상태 중 정확히 하나 라는 의미상
+    // enum 이 더 정확 — (true, true) 같은 불가능한 조합이 타입 단계에서 차단됨.
+    private enum ClampResult {
+        NONE, CLAMPED, SKIPPED;
+        boolean clamped() { return this == CLAMPED; }
+        boolean skipped() { return this == SKIPPED; }
     }
 
     private static com.todayway.backend.schedule.domain.RoutineType routineType(RoutineRuleDto r) {
