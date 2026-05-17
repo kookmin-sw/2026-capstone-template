@@ -213,6 +213,16 @@ export default function HomeNoMap() {
   const segments = currentRoute?.route?.segments ?? [];
   const route = currentRoute?.route ?? null;
 
+  console.log('[DEBUG poly]', {
+    currentSchId: currentSch?.scheduleId,
+    routeStatus: currentSch?.routeStatus,
+    routeMapHasKey: currentSch ? (currentSch.scheduleId in routeMap) : null,
+    currentRoute: currentRoute,
+    routeKeys: currentRoute ? Object.keys(currentRoute) : null,
+    hasRouteField: currentRoute ? ('route' in currentRoute) : null,
+    segmentsLength: segments?.length,
+  });
+
   // 벤토용 데이터 추출
   const walkSegs = segments.filter(s => s.mode === 'WALK');
   const transitSeg = segments.find(s => s.mode !== 'WALK');
