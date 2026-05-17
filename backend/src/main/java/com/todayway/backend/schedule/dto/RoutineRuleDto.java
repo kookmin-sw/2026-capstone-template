@@ -2,6 +2,7 @@ package com.todayway.backend.schedule.dto;
 
 import com.todayway.backend.schedule.domain.RoutineType;
 import com.todayway.backend.schedule.domain.Schedule;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
@@ -25,6 +26,17 @@ public record RoutineRuleDto(
         LocalDate startDate,
         LocalDate endDate
 ) {
+    /**
+     * v1.1.40-hotfix #10 — endDate ≥ startDate intrinsic 검증. 둘 다 non-null 일 때만 발동.
+     * arrivalTime 과의 교차 검증 ({@code endDate ≥ arrivalTime.date},
+     * {@code startDate ≤ arrivalTime.date}) 은 {@code ScheduleService.validateRoutineDates}.
+     */
+    @AssertTrue(message = "routineRule.endDate는 startDate 이상이어야 합니다")
+    public boolean isValidDateRange() {
+        if (startDate == null || endDate == null) return true;
+        return !endDate.isBefore(startDate);
+    }
+
     public static RoutineRuleDto from(Schedule s) {
         if (s.getRoutineType() == null) return null;
         return new RoutineRuleDto(

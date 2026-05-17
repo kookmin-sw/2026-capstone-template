@@ -103,7 +103,9 @@ public class Schedule extends BaseEntity {
     private PlaceProvider destinationProvider;
 
     // ─── 시간 ───
-    @Column(name = "user_departure_time", nullable = false)
+    // v1.1.40-hotfix #3 — V6_5 마이그레이션이 NULL 허용 전환했으므로 nullable=false 제거.
+    // 메타데이터 정합 (ddl-auto=validate 호환). INSERT/UPDATE 시 null 허용은 V6_5 schema 가 강제.
+    @Column(name = "user_departure_time")
     private OffsetDateTime userDepartureTime;
 
     @Column(name = "arrival_time", nullable = false)
@@ -403,7 +405,10 @@ public class Schedule extends BaseEntity {
         if (this.userDepartureTime == null && recommended != null) {
             this.userDepartureTime = recommended;
             this.userDepartureTimeAutoFilled = true;
-            recalculateDepartureAdvice();
+            // v1.1.40-hotfix #8 — autoFilled 케이스에선 user == recommended 라
+            // recalculateDepartureAdvice 가 항상 ON_TIME 영속화 → 데이터 분석 시 ON_TIME 비율
+            // 인위적 부풀림. 명시적 null 처리 — 응답 schema 의 departureAdviceReliable=false 정합.
+            this.departureAdvice = null;
         }
     }
 
