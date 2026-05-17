@@ -12,6 +12,14 @@
   align-items: start;
 }
 
+/* 선택된 날짜에 일정이 없을 때 — 지도 컬럼 자체가 unmount, info-col 만 중앙 정렬.
+   selector specificity 를 .hnm__grid 보다 한 단계 높여 (.hnm__grid.hnm__grid--no-map)
+   태블릿/모바일 미디어쿼리의 .hnm__grid 규칙보다 항상 우선 적용되도록. */
+.hnm__grid.hnm__grid--no-map {
+  grid-template-columns: minmax(0, 520px);
+  justify-content: center;
+}
+
 /* 지도 컬럼 — sticky */
 .hnm__map-col {
   position: sticky;

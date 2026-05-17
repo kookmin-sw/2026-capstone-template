@@ -287,7 +287,7 @@ export default function HomeNoMap() {
         {uiState === 'empty'   && <HomeEmpty onCalendar={() => navigate('/calendar')} />}
 
         {uiState === 'ready' && (
-          <div className="hnm__grid">
+          <div className={`hnm__grid${currentSch ? '' : ' hnm__grid--no-map'}`}>
 
             {/* 왼쪽 — 일정 카드 + 벤토 */}
             <div className="hnm__info-col">
@@ -590,27 +590,29 @@ export default function HomeNoMap() {
 
             </div>{/* hnm__info-col */}
 
-            {/* 오른쪽 — 큰 지도 */}
-            <div className="hnm__map-col">
-              <div className="home__map-panel hnm-map-panel">
-                <div className="home__section-header">
-                  <h2 className="home__section-title">경로 지도</h2>
+            {/* 오른쪽 — 큰 지도 (선택된 날짜에 일정이 있을 때만) */}
+            {currentSch && (
+              <div className="hnm__map-col">
+                <div className="home__map-panel hnm-map-panel">
+                  <div className="home__section-header">
+                    <h2 className="home__section-title">경로 지도</h2>
+                  </div>
+                  <KakaoMap
+                    center={mapCenter}
+                    myLocation={MY_LOCATION}
+                    stops={boardingStop ? [boardingStop] : []}
+                    segments={segments}
+                  />
+                  <p className="home__map-caption">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                      <circle cx="12" cy="12" r="9" stroke="#9CA3AF" strokeWidth="2"/>
+                      <path d="M12 8v4l2 2" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round"/>
+                    </svg>
+                    내 위치 기준 · 승차 정류장까지 경로
+                  </p>
                 </div>
-                <KakaoMap
-                  center={mapCenter}
-                  myLocation={MY_LOCATION}
-                  stops={boardingStop ? [boardingStop] : []}
-                  segments={segments}
-                />
-                <p className="home__map-caption">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="9" stroke="#9CA3AF" strokeWidth="2"/>
-                    <path d="M12 8v4l2 2" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round"/>
-                  </svg>
-                  내 위치 기준 · 승차 정류장까지 경로
-                </p>
               </div>
-            </div>
+            )}
 
           </div>
         )}{/* uiState === 'ready' */}
