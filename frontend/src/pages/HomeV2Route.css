@@ -731,6 +731,25 @@
   margin: 0;
 }
 
+/* 빈 상태 카드의 "일정 추가" 버튼 — 큰 박스 HomeEmpty 의 .state-box__btn 보다
+   작은 카드 톤에 맞춰 축소 (padding 8px 18px, font-size 13px) */
+.hnm__empty-day__btn {
+  margin-top: 12px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--color-point);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.hnm__empty-day__btn:hover  { opacity: 0.92; }
+.hnm__empty-day__btn:active { opacity: 0.8; }
+
 [data-theme="dark"] .hnm__date-arrow {
   background: #2A2825;
   color: #e8e4dc;

@@ -585,6 +585,9 @@ export default function HomeNoMap() {
                     ? '오늘 일정이 없어요!'
                     : '이 날은 일정이 없어요'}
                 </p>
+                <button className="hnm__empty-day__btn" onClick={() => navigate('/calendar')}>
+                  일정 추가
+                </button>
               </div>
             )}
 
