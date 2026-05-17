@@ -39,9 +39,11 @@
 | R1~R3 (reminderOffsetMinutes 범위) | 0건 | Settings "출발 알림" 라벨 정합 ✅ | ⚪ |
 | R4 / R4-Q2 (reminder clamp/skip 메타) | 0건 | typedef + toast 미반영 | ⚪ 낮음 |
 | v1.1.40.1 hotfix 3건 | 0건 | departureAdvice 표시 화면 자체 없음 + routine validation toast 미세분화 | ⚪ |
-| **별 발견 6건 (F1~F6)** | 0건 | `PUSH_SUBSCRIBE_CONFLICT` + `EXTERNAL_TIMEOUT` ERROR_MESSAGES 누락 / `/geocode/search` 미적용 / T6 Settings 미연동 / KAKAO_LOCAL 변환 redundant / LogoutDialog dead code | ⚪~⚠ |
+| **별 발견 5건 (F1, F3~F6)** | 0건 | `PUSH_SUBSCRIBE_CONFLICT` ERROR_MESSAGES 누락 / `/geocode/search` 미적용 / T6 Settings 미연동 / KAKAO_LOCAL 변환 redundant / LogoutDialog dead code | ⚪~⚠ |
 
-**총 v1.1.40 BE fix 후보**: **0건** (forward-compat). FE 인계 5+1건 (§13.5 참조). 데모 블로커 없음 — T1 직접 fix 정상 동작이 가장 중요.
+**총 v1.1.40 BE fix 후보**: **0건** (forward-compat). FE 인계 5건 (§13.5 참조). BE 측 데모 블로커 없음 — T1 직접 fix 정상 동작이 가장 중요. **단 hero feature `departureAdvice` 표시 UI 부재 (§13.5 #4) 는 데모 narrative 차별화 손실 가능 — FE 측 D-5 안 우선순위 합의 권고**.
+
+> v1.1.40 audit 정정 이력 1차 (2026-05-17, §13.7) 반영. 이전 "별 발견 6건" 의 F2 (`EXTERNAL_TIMEOUT` 누락) 는 사실 오류 — `errors.js:53` 매핑 확인 후 정정 삭제. 본 표는 정정 후 결과.
 
 ---
 
@@ -301,11 +303,12 @@ PR #58 (v1.1.40 슬랙 follow-up 통합) + PR #59 (v1.1.40.1 명세 동기화 ho
 | # | 항목 | 발견 | 분류 |
 |---|------|------|------|
 | **F1** | `PUSH_SUBSCRIBE_CONFLICT` (v1.1.35 신규) 매핑 누락 | `types/api.js:108-126` `ErrorCode` typedef + `api/errors.js:36-54` `ERROR_MESSAGES` 양쪽 누락. push subscribe UPSERT race 503 발생 시 generic "알 수 없는 오류" 폴백 | FE 인계 (typedef + ERROR_MESSAGES 양쪽 1줄씩) |
-| **F2** | `EXTERNAL_TIMEOUT` ERROR_MESSAGES 누락 | `types/api.js:124` `EXTERNAL_TIMEOUT` typedef 는 있는데 `errors.js:36-54` ERROR_MESSAGES 매핑 없음 → `getErrorMessage('EXTERNAL_TIMEOUT')` generic fallback | FE 인계 (1줄 추가) |
 | **F3** | `/geocode/search` 마이그레이션 미적용 | `pages/Calendar.js:106` `api.geocode.search({ query: q })` 가 `/geocode` 단일 (§8.1) 호출 중. `data.matched ? [data] : []` 으로 1건만. v1.1.27 의 `/geocode/search` (다중 후보, §8.2) FE 마이그레이션 미적용 → 슬랙 #6 잔존 | FE 인계 (기존 [[project_slack_followup_v1_1_40]] 재확인) |
 | **F4** | T6 Settings BE 연동 미적용 | `contexts/SettingsContext.js` 21줄 ultra-minimal 그대로. BE T6 (member default offset + Settings API) 자체가 별 PR 로 분리됨 — 데모 후 별 PR 대상 | 별 PR (변경 없음) |
 | **F5** | provider 변환 `KAKAO_LOCAL → KAKAO` FE 측 코드 redundant | `pages/Calendar.js:1001` `normalizeProvider` 가 `KAKAO_LOCAL → KAKAO` 변환. BE v1.1.30 에서 응답 단계 정규화 완료 → FE 코드 redundant. 단 graceful fallback 으로 유지 OK (제거 없어도 무영향) | ⚪ 무영향 (정리 권고) |
 | **F6** | LogoutDialog dead code 가능성 | `pages/Settings.js:207,385-389` `showLogout` state 정의되지만 set 호출 path 없음. Profile 영역 "로그아웃" 버튼이 dialog skip 직접 핸들러 호출 (L297). 다이얼로그 컴포넌트 dead | FE 정리 영역 (BE 영향 0) |
+
+> v1.1.40 audit 정정 이력 1차 (2026-05-17, §13.7) — 이전 F2 `EXTERNAL_TIMEOUT` 누락 행은 사실 오류로 정정 삭제. `errors.js:53` 에 매핑 존재 확인됨.
 
 ### 13.4 결론 — BE actionable
 
@@ -316,7 +319,7 @@ PR #58 (v1.1.40 슬랙 follow-up 통합) + PR #59 (v1.1.40.1 명세 동기화 ho
 데모 D-5 시점 FE 인계 우선순위 (영향 큰 순):
 
 1. **typedef 갱신** (`types/api.js`) — `Schedule` 에 `departureAdviceReliable`/`reminderClamped`/`reminderSkipped` 추가, `CreateScheduleRequest.userDepartureTime` optional 표기, `RoutineRule` 에 `startDate`/`endDate` 추가, `ErrorCode` 에 `PUSH_SUBSCRIBE_CONFLICT` 추가
-2. **`api/errors.js` ERROR_MESSAGES** 보강 — `PUSH_SUBSCRIBE_CONFLICT` / `EXTERNAL_TIMEOUT` 한국어 메시지 1줄씩
+2. **`api/errors.js` ERROR_MESSAGES** 보강 — `PUSH_SUBSCRIBE_CONFLICT` 한국어 메시지 1줄
 3. **`pages/Calendar.js` routineRule schema 정정** — L33-45 `sch.startDate`/`sch.endDate` 평면 접근 → `sch.routineRule?.startDate`/`sch.routineRule?.endDate` nested
 4. **`departureAdviceReliable` UI 처리 권고** (hero feature 보존) — false 시 `departureAdvice` 회색 표시. **단 현 화면에 `departureAdvice` 표시 자체가 없으므로 표시 추가가 선결.** 데모 narrative 의 hero feature 차별화 영향
 5. **`reminderClamped`/`reminderSkipped` toast** 표시 권고 — 가까운 일정 등록 시 사용자 인지 (시연 데이터 미리 등록하면 trigger X 라 데모 영향 ⚪)
@@ -325,7 +328,37 @@ PR #58 (v1.1.40 슬랙 follow-up 통합) + PR #59 (v1.1.40.1 명세 동기화 ho
 
 ### 13.6 데모 (2026-05-22) 블로커
 
-**없음.** v1.1.40 본체 T1 (캘린더 반복 일정 표시 #2 fix) 의 직접 효과 정상 — `routineRule.daysOfWeek` 가 응답에 포함되어 Calendar 가 모든 반복 요일에 점 표시. 나머지 drift 는 hero feature 일부 시연 가치 손실 영역 (R4 메타 / `departureAdviceReliable` 표시) — 데모 시연 narrative 에서 우회 가능 (사용자가 직접 `userDepartureTime` 명시 입력 시 `departureAdvice=LATER` + `reliable=true` 정상, 회색 처리는 hero feature 차별점 추가 가치).
+**BE 측 데모 블로커 없음.** v1.1.40 본체 T1 (캘린더 반복 일정 표시 #2 fix) 의 직접 효과 정상 — `routineRule.daysOfWeek` 가 응답에 포함되어 Calendar 가 모든 반복 요일에 점 표시. R4 메타 / `userDepartureTime` 자동 채움 등 응답 측 drift 는 FE 가 신규 필드 무시해도 기존 흐름 보존.
+
+**단 hero feature `departureAdvice` (EARLIER/ON_TIME/LATER) 표시 UI 부재는 데모 narrative 측면 손실 가능** — 본 서비스의 가치 축 ("어떤 경로" → "언제 출발해야 하는가") 차별화 신호가 화면에 노출되지 않는 상태. 시연 narrative 보존을 위해 D-5 안 FE 측 우선순위 합의 권고 (§13.5 #4 = `departureAdvice` 표시 UI 추가 + `departureAdviceReliable=false` 시 회색 처리, [[project_demo_d_day_checklist]] 의 hero feature 3축 중 1축).
+
+→ 데모 자체는 진행 가능 (T1 직접 fix + 나머지 hero feature 2축 = §9.1 발송 시점 ODsay 재호출 + 루틴 advance 정상 동작). 단 평가관 *"어떤 길찾기 앱과 뭐가 다른가요?"* 질문 시 시각적 답 제약.
+
+---
+
+### 13.7 v1.1.40 audit 정정 이력 (2026-05-17, 외부 review 채택)
+
+PR #60 머지 직전 외부 review (claude.ai) 채택 결과. baseline audit (§13.1~§13.6) 의 사실 오류 1건 + 표현 보강 1건 정정. 채택 패턴은 [[feedback_external_review_pattern]] 정합.
+
+| 정정 | 위치 | 수정 전 | 수정 후 |
+|---|---|---|---|
+| 1 | §13.3 표 / §0 요약표 / §13.5 #2 | "F2 `EXTERNAL_TIMEOUT` ERROR_MESSAGES 누락 — `errors.js:36-54` 매핑 없음" | **행 자체 삭제** — `errors.js:53` 에 매핑 (`EXTERNAL_TIMEOUT: '서버에 일시적인 문제가 있어요...'`) 실존 확인. audit 1차 작성 시 `INTERNAL_SERVER_ERROR` (L52) 와 동일 메시지라 시각적 한 줄로 처리한 cursor stop 오류. 외부 review 사실 검증 채택. |
+| 2 | §13.6 / §0 요약표 | "데모 (2026-05-22) 블로커 없음. 나머지 drift 는 hero feature 일부 시연 가치 손실 — 우회 가능" | "**BE 측** 데모 블로커 없음. **단 hero feature `departureAdvice` 표시 UI 부재는 데모 narrative 차별화 손실 가능 — FE 측 D-5 안 우선순위 합의 권고**" — 외부 review 의 "BE 시각만으로 '블로커 없음' 단언은 팀 시각 misleading" 지적 부분 채택. |
+
+#### 외부 review 채택 / 부분 채택 / 반박 트레이스
+
+| # | 외부 review 주장 | 판정 | 처리 |
+|---|---|---|---|
+| 1 | F2 사실 오류 | ✅ 채택 | 본 §13.7 #1 |
+| 2 | T5-Q4 가중치 ⚠⚠ 격상 | △ 부분 반박 (가치 판단 영역) | 가중치 자체는 ⚠ 유지, §13.6 표현 명시화는 채택 (§13.7 #2) |
+| 3 | §13.6 "데모 블로커 없음" misleading | △ 부분 채택 | 본 §13.7 #2 |
+| 4 | `Calendar.js` schema mismatch = dead code 아닌 latent bug | ✅ 채택 (단 처리 위치 변경) | audit doc 수정 X, FE 인계 이슈 본문에서 "typedef (§13.5 #1) + Calendar schema (§13.5 #3) 한 PR 권고" 명시 — force-push 회피 |
+| 5 | PR 제목 baseline 변경 강조 | ✅ 채택 | `gh pr edit 60` 으로 제목 정정 (force-push 없음) |
+| 6 | 팀 차원 hero feature UI 우선순위 합의 권고 | ✅ 채택 | §13.6 표현에 흡수 (§13.7 #2). 메모리 [[project_domain_split]] 의 FE 담당자 명시 갱신 — 임채연 (`icy-0720`) FE 단독 |
+
+#### 메타 학습
+
+외부 review 1차 평가 시 본 author 가 #6 ("임채연" 팀원 합의 권고) 을 hallucination 으로 단정한 오판정 1건 발생. 사실은 메모리 부재 (FE 담당자 미등록) → "메모리 부재 = 사실 부재" 추론한 over-confident error. [[feedback_external_review_pattern]] 의 "가설 → 코드 검증" 메타 비판과 같은 카테고리 (소스 신뢰성 검증 누락). 메타 규칙 갱신 후 메모리 반영.
 
 ---
 
