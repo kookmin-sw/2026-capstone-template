@@ -1,7 +1,7 @@
 # Frontend ↔ Backend Cross-Check Audit
 
-작성일: 2026-05-16
-대상 브랜치: backend `feat/backend` (v1.1.37-MVP) ↔ frontend `origin/feat/frontend` (read-only worktree)
+작성일: 2026-05-16 (v1.1.37 baseline), 2026-05-17 정정/확장 (v1.1.39 정정 → v1.1.40 + v1.1.40.1 audit 추가)
+대상 브랜치: backend `feat/backend` (v1.1.40.1-MVP, HEAD `f021745`) ↔ frontend `main` 의 `frontend/` (HEAD `a29ac0f6`, PR #57 머지) — **2026-05-17 FE SSoT 정정**: FE 활성 작업은 PR #38 monorepo 재구조화 (2026-05-12) 이후 `main` 직접 PR (#42~#57), 옛 `feat/frontend` 는 dormant. 본 audit 의 §1~§11 baseline 은 v1.1.37 시점 (`feat/frontend` HEAD `111069e`) 기준이었으나, §13 v1.1.40 audit 는 `main` 의 frontend/ 기준으로 재검증.
 범위: **이번 PR 범위 외** + **본인 담당(route/push/map/geocode) 외** 모든 도메인 전체 (auth, members, schedules, route, push, main, map, geocode, common)
 
 > **목적**: 프론트엔드 코드와 백엔드 코드를 한 줄씩 대조하여 백엔드 측에서 고쳐야 할 모든 항목을 추출. 프론트 측 결함은 (제외) 표기로 명시만 하고 본 문서의 fix 목록에는 포함하지 않음.
@@ -13,6 +13,8 @@
 ---
 
 ## 0. 요약
+
+### v1.1.37 baseline (2026-05-16)
 
 | 도메인 | 백엔드 fix 필요 | 이미 처리됨 (v1.1.x) | 프론트 fix 영역 (제외) | 결론 |
 |--------|----------------|---------------------|----------------------|------|
@@ -26,6 +28,20 @@
 | Common (envelope/auth/CORS/시간) | **0건** | — | — | ✅ 정합 |
 
 **총 백엔드 fix 후보**: P1 0건, P2 1건 (Route/Schedule `scheduleId` path strict validate — 두 controller 일괄 정비, 황찬우 영역), Nit 0건. **데모 (2026-05-22) 블로커 없음.**
+
+### v1.1.40 + v1.1.40.1 증분 audit (2026-05-17, 황찬우, §13 참조)
+
+| 영역 | BE fix | FE drift / 인계 | 데모 영향 |
+|------|--------|-----------------|-----------|
+| T1 (ScheduleListItem 풀필드) | 0건 | 0건 — 캘린더 #2 fix 직접 효과 정상 ✅ | ⚪ |
+| T4 (routine startDate/endDate) | 0건 | typedef + Calendar.js schema mismatch (`sch.startDate` 평면 vs `routineRule.startDate` nested) + 입력 UI 없음 | ⚪ 낮음 |
+| T5 / T5-Q4 (userDepartureTime optional + departureAdviceReliable) | 0건 | typedef drift + `departureAdviceReliable` 미반영 + hero feature 표시 자체 없음 | ⚠ hero 시연 가치 일부 손실 |
+| R1~R3 (reminderOffsetMinutes 범위) | 0건 | Settings "출발 알림" 라벨 정합 ✅ | ⚪ |
+| R4 / R4-Q2 (reminder clamp/skip 메타) | 0건 | typedef + toast 미반영 | ⚪ 낮음 |
+| v1.1.40.1 hotfix 3건 | 0건 | departureAdvice 표시 화면 자체 없음 + routine validation toast 미세분화 | ⚪ |
+| **별 발견 6건 (F1~F6)** | 0건 | `PUSH_SUBSCRIBE_CONFLICT` + `EXTERNAL_TIMEOUT` ERROR_MESSAGES 누락 / `/geocode/search` 미적용 / T6 Settings 미연동 / KAKAO_LOCAL 변환 redundant / LogoutDialog dead code | ⚪~⚠ |
+
+**총 v1.1.40 BE fix 후보**: **0건** (forward-compat). FE 인계 5+1건 (§13.5 참조). 데모 블로커 없음 — T1 직접 fix 정상 동작이 가장 중요.
 
 ---
 
@@ -253,6 +269,63 @@
 ---
 
 **감사 결론**: 본인 담당 (route/push/map/geocode) v1.1.34~v1.1.37 작업으로 owned 도메인은 모두 정합. 비담당 도메인 (auth/members/schedules/main) 도 큰 결함 없음. 백엔드 fix 후보는 P2 1건 (Route/Schedule path validate 일괄 정비) 으로, 별도 PR 로 분리 가능한 운영성 개선 항목.
+
+---
+
+## 13. v1.1.40 + v1.1.40.1 audit (2026-05-17, 황찬우)
+
+PR #58 (v1.1.40 슬랙 follow-up 통합) + PR #59 (v1.1.40.1 명세 동기화 hotfix) 머지 직후, 옛 `feat/frontend` 기반 audit baseline (§1~§11) 의 baseline 변경 (`main` 의 `frontend/` 가 SSoT) 을 반영한 재검수. **BE 코드 fix 후보 0건** 재확인 (BE 변경 자체는 forward-compat — FE 가 신규 필드 무시해도 동작 OK). FE 인계 5건 + 1 redundant 정리.
+
+### 13.1 v1.1.40 본체 8 task × 최신 FE 매핑
+
+| Task | BE 변경 요지 | FE 현재 상태 (2026-05-17 main HEAD `a29ac0f6`) | 분류 |
+|------|------------|-----------------------------------------|------|
+| **T1** ScheduleListItem 풀필드 | `GET /schedules` 응답에 `routineRule`/`departureAdvice`/`reminderOffsetMinutes`/`reminderAt`/`userDepartureTime`/`estimatedDurationMinutes`/`routeCalculatedAt`/`createdAt`/`departureAdviceReliable` 추가 | `types/api.js:45-61` `Schedule` typedef 에 풀필드 이미 정의 (`departureAdviceReliable` 만 누락). `pages/Calendar.js:26,825` 가 `sch.routineRule?.daysOfWeek` 사용 — 반복 일정 모든 요일 점 표시 정상 동작 ✅ | ✅ 정합 (T1 직접 fix #2 정상 동작 — 캘린더 반복 일정 표시 회복) |
+| **T2** AuthService.login debug logging | BE 로그만, FE 영향 0 | `pages/LoginPage.jsx:17-36` — DevTools Network 캡처 후 4 후보 식별 합동 재현 대기 | ⏳ 합동 재현 대기 (D-3) |
+| **T4** routineRule `startDate` / `endDate` 신규 | V6 마이그레이션 + `RoutineCalculator` endDate 가드 + `RoutineRuleDto` validation 3건 (`@AssertTrue` + `ScheduleService.validateRoutineDates`) | `types/api.js:33-37` `RoutineRule` typedef **`startDate`/`endDate` 미반영**. `pages/Calendar.js:33-45` 가 `sch.startDate`/`sch.endDate` **평면 접근** — BE 응답은 `routineRule.startDate`/`routineRule.endDate` **nested** → schema mismatch (drift). `pages/Calendar.js:1053-55` 등록 시 `{ type, daysOfWeek }` 만 전송 — startDate/endDate **미전송** (입력 UI 없음, 사용자가 선택 불가) | ❌ schema drift + 입력 UI 미존재. 데모 영향 ⚪ 낮음 (사용자 미입력 = BE null 처리 = 무한반복 default, 슬랙 정합) |
+| **T5 + T5-Q4** `userDepartureTime` optional + `departureAdviceReliable` 메타 | `CreateScheduleRequest.userDepartureTime @NotNull` 제거 + V6_5 마이그레이션 + 응답 `departureAdviceReliable = !autoFilled` 노출 | `types/api.js:50,243` 가 `userDepartureTime` 을 required `string` 으로 정의 (optional 미반영). `Schedule` typedef 에 `departureAdviceReliable` **미반영**. `pages/Calendar.js:1050` 은 항상 채워 전송 (`form.usualDepartureTime \|\| '08:00'` default) → 동작상 무영향. **hero feature `departureAdviceReliable` 신호 활용 X** — FE 가 응답 무시하므로 "자동 계산 vs 명시 입력" 차별화 시연 가치 손실 | ⚠️ typedef drift + hero feature 시연 가치 일부 손실 |
+| **T7** `arrivalTime @NotNull` 명세 비고 | BE @NotNull 이미 강제, 명세 §5.1 비고만 추가 ("FE client-side 검증 필수") | `pages/Calendar.js:359,383` `arrivalTime: '09:00'` 폼 default → form.arrivalTime 항상 truthy. L434 client validation 은 `title`/`date` 만 — arrivalTime 누락 검증 없지만 default 보호로 누락 자체 어려움 | ⚪ 영향 낮음, 권고 미적용 |
+| **R1~R3** `reminderOffsetMinutes @Min(0) @Max(1440)` + "출발 알림" 도메인 비고 | BE validation + 명세 §5.1 비고 ("본 알림은 출발 알림이며 일정 사전 알림과 구분") | `pages/Settings.js:321` "출발 알림" 라벨 정합 ✅. `BUFFERS=[5,10,20,30]` chip 모두 BE range [0, 1440] 안 ✅. `pages/Calendar.js:1052` `reminderOffsetMinutes: 5` 하드코딩 (T6 별 PR) | ✅ 정합 (도메인 라벨), T6 별 PR 대기 |
+| **R4 + R4-Q2** `reminderAt` clamp/skip 가드 + 응답 `reminderClamped`/`reminderSkipped` 메타 | BE `applyReminderAtGuard` 3분기 (정상/clamp/skip) + 응답 메타 노출 | `types/api.js` `Schedule` typedef **두 필드 미반영**. `pages/Calendar.js:1067-69` `routeStatus === 'PENDING_RETRY'` 토스트만 — clamp/skip 토스트 분기 없음 | ⚠️ FE 미반영. 데모 영향 ⚪ 낮음 (clamp 케이스 = 가까운 일정 등록 시. 시연 데이터 미리 등록하면 trigger X) |
+
+### 13.2 v1.1.40.1 hotfix 3건 × FE 영향
+
+| 항목 | BE 변경 | FE 영향 |
+|------|---------|---------|
+| (1) `reminderSkipped` ceiling = `recommendedDepartureTime - 1min` | BE 동작 정정만 (이전 `arrivalTime - 1min` → 출발 알림 도메인 정합) | ⚪ 무영향 (R4 메타 FE 미반영이라 어차피 안 씀) |
+| (2) `departureAdvice = null` (autoFilled=true 시 영속화) | BE 정정 — user==recommended 라 비교 의미 X 케이스 명시 null | `types/api.js:54` `DepartureAdvice|null` 이미 정의 ✅. **`Calendar.js`/`HomeV2Route.jsx` 가 `departureAdvice` 직접 display 안 함** — 화면에 회색/색상 분기 적용 안 됨. 미반영 영향 ⚪ 낮음 (display 없으면 hero feature 신호 자체 노출 X) |
+| (3) RoutineRule 검증 3건 (`endDate ≥ startDate` + `endDate ≥ arrivalTime.date(KST)` + `startDate ≤ arrivalTime.date(KST)`, 400 VALIDATION_ERROR) | BE 검증 신규 | `pages/Calendar.js:1074` `err.message` 직접 표시 (generic 400 toast). startDate/endDate 입력 UI 없어서 사용자가 실 trigger 어려움 → 영향 ⚪ 낮음. 권고 (raw message 토스트 → 사용자 친화 메시지) 미적용 |
+
+### 13.3 검수 부산물 (별 발견)
+
+| # | 항목 | 발견 | 분류 |
+|---|------|------|------|
+| **F1** | `PUSH_SUBSCRIBE_CONFLICT` (v1.1.35 신규) 매핑 누락 | `types/api.js:108-126` `ErrorCode` typedef + `api/errors.js:36-54` `ERROR_MESSAGES` 양쪽 누락. push subscribe UPSERT race 503 발생 시 generic "알 수 없는 오류" 폴백 | FE 인계 (typedef + ERROR_MESSAGES 양쪽 1줄씩) |
+| **F2** | `EXTERNAL_TIMEOUT` ERROR_MESSAGES 누락 | `types/api.js:124` `EXTERNAL_TIMEOUT` typedef 는 있는데 `errors.js:36-54` ERROR_MESSAGES 매핑 없음 → `getErrorMessage('EXTERNAL_TIMEOUT')` generic fallback | FE 인계 (1줄 추가) |
+| **F3** | `/geocode/search` 마이그레이션 미적용 | `pages/Calendar.js:106` `api.geocode.search({ query: q })` 가 `/geocode` 단일 (§8.1) 호출 중. `data.matched ? [data] : []` 으로 1건만. v1.1.27 의 `/geocode/search` (다중 후보, §8.2) FE 마이그레이션 미적용 → 슬랙 #6 잔존 | FE 인계 (기존 [[project_slack_followup_v1_1_40]] 재확인) |
+| **F4** | T6 Settings BE 연동 미적용 | `contexts/SettingsContext.js` 21줄 ultra-minimal 그대로. BE T6 (member default offset + Settings API) 자체가 별 PR 로 분리됨 — 데모 후 별 PR 대상 | 별 PR (변경 없음) |
+| **F5** | provider 변환 `KAKAO_LOCAL → KAKAO` FE 측 코드 redundant | `pages/Calendar.js:1001` `normalizeProvider` 가 `KAKAO_LOCAL → KAKAO` 변환. BE v1.1.30 에서 응답 단계 정규화 완료 → FE 코드 redundant. 단 graceful fallback 으로 유지 OK (제거 없어도 무영향) | ⚪ 무영향 (정리 권고) |
+| **F6** | LogoutDialog dead code 가능성 | `pages/Settings.js:207,385-389` `showLogout` state 정의되지만 set 호출 path 없음. Profile 영역 "로그아웃" 버튼이 dialog skip 직접 핸들러 호출 (L297). 다이얼로그 컴포넌트 dead | FE 정리 영역 (BE 영향 0) |
+
+### 13.4 결론 — BE actionable
+
+**BE fix 후보: 0건.** 모든 BE 변경 (T1/T4/T5/T7/R1-R3/R4/v1.1.40.1 1-3) 은 forward-compat (FE 가 신규 응답 필드 무시해도 기존 흐름 유지). T6 (별 PR) 도 BE 영향 0 시점에서 동작 정합.
+
+### 13.5 결론 — FE 인계 (슬랙 메시지 안)
+
+데모 D-5 시점 FE 인계 우선순위 (영향 큰 순):
+
+1. **typedef 갱신** (`types/api.js`) — `Schedule` 에 `departureAdviceReliable`/`reminderClamped`/`reminderSkipped` 추가, `CreateScheduleRequest.userDepartureTime` optional 표기, `RoutineRule` 에 `startDate`/`endDate` 추가, `ErrorCode` 에 `PUSH_SUBSCRIBE_CONFLICT` 추가
+2. **`api/errors.js` ERROR_MESSAGES** 보강 — `PUSH_SUBSCRIBE_CONFLICT` / `EXTERNAL_TIMEOUT` 한국어 메시지 1줄씩
+3. **`pages/Calendar.js` routineRule schema 정정** — L33-45 `sch.startDate`/`sch.endDate` 평면 접근 → `sch.routineRule?.startDate`/`sch.routineRule?.endDate` nested
+4. **`departureAdviceReliable` UI 처리 권고** (hero feature 보존) — false 시 `departureAdvice` 회색 표시. **단 현 화면에 `departureAdvice` 표시 자체가 없으므로 표시 추가가 선결.** 데모 narrative 의 hero feature 차별화 영향
+5. **`reminderClamped`/`reminderSkipped` toast** 표시 권고 — 가까운 일정 등록 시 사용자 인지 (시연 데이터 미리 등록하면 trigger X 라 데모 영향 ⚪)
+6. **`/geocode/search` 마이그레이션** — 기존 인계 (슬랙 #6)
+7. (선택) routine 입력 UI 에 startDate/endDate 필드 추가 — 데모 narrative 영향 X
+
+### 13.6 데모 (2026-05-22) 블로커
+
+**없음.** v1.1.40 본체 T1 (캘린더 반복 일정 표시 #2 fix) 의 직접 효과 정상 — `routineRule.daysOfWeek` 가 응답에 포함되어 Calendar 가 모든 반복 요일에 점 표시. 나머지 drift 는 hero feature 일부 시연 가치 손실 영역 (R4 메타 / `departureAdviceReliable` 표시) — 데모 시연 narrative 에서 우회 가능 (사용자가 직접 `userDepartureTime` 명시 입력 시 `departureAdvice=LATER` + `reliable=true` 정상, 회색 처리는 hero feature 차별점 추가 가치).
 
 ---
 
