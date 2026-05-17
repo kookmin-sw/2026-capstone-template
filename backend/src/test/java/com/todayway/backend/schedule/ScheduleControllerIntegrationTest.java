@@ -19,10 +19,12 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -393,5 +395,331 @@ class ScheduleControllerIntegrationTest {
                   "reminderOffsetMinutes": 5
                 }
                 """.formatted(depart, arrival);
+    }
+
+    // ───── v1.1.40 슬랙 follow-up 회귀 가드 ─────
+
+    /**
+     * v1.1.40 T1 — 목록 응답에 {@code routineRule} 등 풀필드 포함 (캘린더 반복 일정 표시 버그 #2 직접 원인 회귀 가드).
+     */
+    @Test
+    void list_response_includes_routineRule_fullFields() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenReturn(false);
+        String accessToken = signupAndGetToken("schfull01", "풀필드");
+
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        String body = """
+                {
+                  "title": "주간 반복",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5,
+                  "routineRule": {"type":"WEEKLY","daysOfWeek":["MON","TUE","WED","THU","FRI"]}
+                }
+                """.formatted(depart, arrival);
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/schedules?limit=10")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].routineRule.type").value("WEEKLY"))
+                .andExpect(jsonPath("$.data.items[0].routineRule.daysOfWeek[0]").value("MON"))
+                .andExpect(jsonPath("$.data.items[0].userDepartureTime").exists())
+                .andExpect(jsonPath("$.data.items[0].reminderOffsetMinutes").value(5))
+                .andExpect(jsonPath("$.data.items[0].departureAdviceReliable").exists());
+    }
+
+    /**
+     * v1.1.40 R1 + R3 — {@code reminderOffsetMinutes} {@code @Min(0) @Max(1440)} 범위 위반 → 400.
+     */
+    @Test
+    void create_reminderOffsetMinutes_outOfRange_returns400_VALIDATION_ERROR() throws Exception {
+        String accessToken = signupAndGetToken("schoff01", "오프셋");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+
+        int[] invalidOffsets = {-1, -30, 1441, 10000};
+        for (int bad : invalidOffsets) {
+            String body = """
+                    {
+                      "title": "범위위반",
+                      "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                      "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                      "userDepartureTime": "%s",
+                      "arrivalTime": "%s",
+                      "reminderOffsetMinutes": %d
+                    }
+                    """.formatted(depart, arrival, bad);
+            mockMvc.perform(post("/api/v1/schedules")
+                            .header("Authorization", "Bearer " + accessToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    /**
+     * v1.1.40 T5 — {@code userDepartureTime} 미입력 등록 정상 처리 (BE 자동 채움 흐름).
+     * ODsay 실패 (PENDING_RETRY) 케이스라 자동 채움도 X 하지만 등록 자체는 통과해야.
+     */
+    @Test
+    void create_userDepartureTime_미입력_등록_통과() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenReturn(false);
+        String accessToken = signupAndGetToken("schoptdep01", "옵셔널출발");
+
+        OffsetDateTime arrival = arrivalIn(60);
+        String body = """
+                {
+                  "title": "출발시각 미입력",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5
+                }
+                """.formatted(arrival);
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                // recommendedDepartureTime 이 null (ODsay 실패) 이라 자동 채움도 X → autoFilled=false → reliable=true
+                .andExpect(jsonPath("$.data.departureAdviceReliable").value(true));
+    }
+
+    /**
+     * v1.1.40 R4 — clamp 분기 회귀 가드. ODsay 성공 후 {@code reminderAt} 이 NOW() 보다 과거가
+     * 되는 케이스 (가까운 일정 + 큰 offset). dispatcher 5분 폴링 윈도우 silent 누락 차단의 직접 동기.
+     *
+     * <p>설계: arrival=NOW+60min, offset=30 → recommendedDepartureTime=arrival-35min=NOW+25min →
+     * reminderAt=NOW-5min (과거). floor(NOW+60s) 로 clamp → 응답 {@code reminderClamped=true}.
+     */
+    @Test
+    void create_whenReminderAtInPast_returnsReminderClampedTrue() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            s.updateRouteInfo(
+                    35,
+                    s.getArrivalTime().minusMinutes(35),
+                    "{\"path\":[]}",
+                    OffsetDateTime.now(KST)
+            );
+            return true;
+        });
+
+        String accessToken = signupAndGetToken("schclamp01", "클램프");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        String body = """
+                {
+                  "title": "과거 reminderAt clamp",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 30
+                }
+                """.formatted(depart, arrival);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reminderClamped").value(true))
+                .andExpect(jsonPath("$.data.reminderSkipped").value(false));
+    }
+
+    /**
+     * v1.1.40-hotfix #1 + R4-Q2 — skip 분기 회귀 가드. {@code recommendedDepartureTime}
+     * 이 NOW 에 너무 가까워 ceiling ({@code recommendedDepartureTime-1min}) 이 floor
+     * ({@code NOW()+60s}) 보다 전인 경우 출발 알림 불가능 → {@code reminderAt=null} override +
+     * {@code reminderSkipped=true}. (hotfix 이전 ceiling 기준은 arrivalTime - 1min 이었음.)
+     */
+    @Test
+    void create_whenArrivalTooSoon_returnsReminderSkippedTrue() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            // estimatedDuration 1분 — recommendedDepartureTime = arrival-1min
+            s.updateRouteInfo(
+                    1,
+                    s.getArrivalTime().minusMinutes(1),
+                    "{\"path\":[]}",
+                    OffsetDateTime.now(KST)
+            );
+            return true;
+        });
+
+        String accessToken = signupAndGetToken("schskip01", "스킵");
+        // arrival=NOW+90s → ceiling=NOW+30s, floor=NOW+60s → ceiling < floor → skip
+        // depart=arrival-30s 로 검증 (depart < arrival) 통과
+        OffsetDateTime arrival = OffsetDateTime.now(KST).plusSeconds(90);
+        OffsetDateTime depart = arrival.minusSeconds(30);
+        String body = """
+                {
+                  "title": "임박 arrival skip",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5
+                }
+                """.formatted(depart, arrival);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reminderClamped").value(false))
+                .andExpect(jsonPath("$.data.reminderSkipped").value(true));
+    }
+
+    /**
+     * v1.1.40-hotfix #5 + #8 — userDepartureTime 미입력 + ODsay 성공 (hero path).
+     * 자동 채움 → {@code autoFilled=true} → 응답 {@code reliable=false} +
+     * {@code departureAdvice=null} (hotfix #8 — ON_TIME 영속화 차단).
+     */
+    @Test
+    void create_userDepartureTime_미입력_ODsay성공_시_autoFill_reliable_false_advice_null() throws Exception {
+        when(routeService.refreshRouteSync(any(Schedule.class))).thenAnswer(inv -> {
+            Schedule s = inv.getArgument(0);
+            s.updateRouteInfo(
+                    35,
+                    s.getArrivalTime().minusMinutes(35),
+                    "{\"path\":[]}",
+                    OffsetDateTime.now(KST)
+            );
+            return true;
+        });
+
+        String accessToken = signupAndGetToken("schautohp01", "자동헤피");
+        OffsetDateTime arrival = arrivalIn(60);
+        // userDepartureTime 키 자체 누락
+        String body = """
+                {
+                  "title": "자동 채움 hero",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5
+                }
+                """.formatted(arrival);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.userDepartureTime").exists())  // 자동 채움 확인
+                .andExpect(jsonPath("$.data.departureAdviceReliable").value(false))
+                .andExpect(jsonPath("$.data.departureAdvice").value(nullValue()));  // #8 — ON_TIME 영속 차단
+    }
+
+    /**
+     * v1.1.40-hotfix #10 — {@code routineRule.endDate < startDate} 입력 시 400
+     * VALIDATION_ERROR (RoutineRuleDto.@AssertTrue 가 차단).
+     */
+    @Test
+    void create_routineRule_endDate_before_startDate_returns400() throws Exception {
+        String accessToken = signupAndGetToken("schroutine01", "루틴1");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        LocalDate arrivalDate = arrival.toLocalDate();
+        String body = """
+                {
+                  "title": "endDate < startDate",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5,
+                  "routineRule": {
+                    "type": "WEEKLY",
+                    "daysOfWeek": ["MON"],
+                    "startDate": "%s",
+                    "endDate": "%s"
+                  }
+                }
+                """.formatted(depart, arrival, arrivalDate.plusDays(30), arrivalDate.plusDays(7));
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * v1.1.40-hotfix #10 — {@code routineRule.endDate < arrivalTime.date} 입력 시 400.
+     * 등록 시점에 이미 종료된 루틴 차단.
+     */
+    @Test
+    void create_routineRule_endDate_before_arrivalDate_returns400() throws Exception {
+        String accessToken = signupAndGetToken("schroutine02", "루틴2");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        LocalDate arrivalDate = arrival.toLocalDate();
+        String body = """
+                {
+                  "title": "endDate < arrival",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5,
+                  "routineRule": {
+                    "type": "DAILY",
+                    "endDate": "%s"
+                  }
+                }
+                """.formatted(depart, arrival, arrivalDate.minusDays(1));
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * v1.1.40-hotfix #10 — {@code routineRule.startDate > arrivalTime.date} 입력 시 400.
+     * 사용자 의도 (미래 시작) vs arrivalTime (더 과거) silent inconsistency 차단 —
+     * 첫 occurrence 는 arrivalTime 으로 결정되는 정책상 모순.
+     */
+    @Test
+    void create_routineRule_startDate_after_arrivalDate_returns400() throws Exception {
+        String accessToken = signupAndGetToken("schroutine03", "루틴3");
+        OffsetDateTime arrival = arrivalIn(60);
+        OffsetDateTime depart = arrival.minusMinutes(30);
+        LocalDate arrivalDate = arrival.toLocalDate();
+        String body = """
+                {
+                  "title": "startDate > arrival",
+                  "origin": {"name":"우이동","lat":37.6612,"lng":127.0124},
+                  "destination": {"name":"국민대","lat":37.6103,"lng":126.9969},
+                  "userDepartureTime": "%s",
+                  "arrivalTime": "%s",
+                  "reminderOffsetMinutes": 5,
+                  "routineRule": {
+                    "type": "WEEKLY",
+                    "daysOfWeek": ["MON"],
+                    "startDate": "%s"
+                  }
+                }
+                """.formatted(depart, arrival, arrivalDate.plusDays(7));
+        mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
 }
