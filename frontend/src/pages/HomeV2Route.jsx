@@ -213,16 +213,6 @@ export default function HomeNoMap() {
   const segments = currentRoute?.route?.segments ?? [];
   const route = currentRoute?.route ?? null;
 
-  console.log('[DEBUG poly]', {
-    currentSchId: currentSch?.scheduleId,
-    routeStatus: currentSch?.routeStatus,
-    routeMapHasKey: currentSch ? (currentSch.scheduleId in routeMap) : null,
-    currentRoute: currentRoute,
-    routeKeys: currentRoute ? Object.keys(currentRoute) : null,
-    hasRouteField: currentRoute ? ('route' in currentRoute) : null,
-    segmentsLength: segments?.length,
-  });
-
   // 벤토용 데이터 추출
   const walkSegs = segments.filter(s => s.mode === 'WALK');
   const transitSeg = segments.find(s => s.mode !== 'WALK');
@@ -603,29 +593,29 @@ export default function HomeNoMap() {
 
             </div>{/* hnm__info-col */}
 
-            {/* 오른쪽 — 큰 지도 (선택된 날짜에 일정이 있을 때만) */}
-            {currentSch && (
-              <div className="hnm__map-col">
-                <div className="home__map-panel hnm-map-panel">
-                  <div className="home__section-header">
-                    <h2 className="home__section-title">경로 지도</h2>
-                  </div>
-                  <KakaoMap
-                    center={mapCenter}
-                    myLocation={MY_LOCATION}
-                    stops={boardingStop ? [boardingStop] : []}
-                    segments={segments}
-                  />
-                  <p className="home__map-caption">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                      <circle cx="12" cy="12" r="9" stroke="#9CA3AF" strokeWidth="2"/>
-                      <path d="M12 8v4l2 2" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round"/>
-                    </svg>
-                    내 위치 기준 · 승차 정류장까지 경로
-                  </p>
+            {/* 오른쪽 — 큰 지도. 일정 없는 날엔 CSS 로 display:none 처리해
+                KakaoMap 자체는 unmount 되지 않도록 함 — unmount 가 진행 중
+                폴리라인 애니메이션을 죽이던 회귀 방지 */}
+            <div className={`hnm__map-col${currentSch ? '' : ' hnm__map-col--hidden'}`}>
+              <div className="home__map-panel hnm-map-panel">
+                <div className="home__section-header">
+                  <h2 className="home__section-title">경로 지도</h2>
                 </div>
+                <KakaoMap
+                  center={mapCenter}
+                  myLocation={MY_LOCATION}
+                  stops={boardingStop ? [boardingStop] : []}
+                  segments={segments}
+                />
+                <p className="home__map-caption">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="9" stroke="#9CA3AF" strokeWidth="2"/>
+                    <path d="M12 8v4l2 2" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                  내 위치 기준 · 승차 정류장까지 경로
+                </p>
               </div>
-            )}
+            </div>
 
           </div>
         )}{/* uiState === 'ready' */}
