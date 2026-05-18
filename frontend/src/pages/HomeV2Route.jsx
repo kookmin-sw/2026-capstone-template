@@ -285,7 +285,7 @@ export default function HomeNoMap() {
         {uiState === 'empty'   && <HomeEmpty onCalendar={() => navigate('/calendar')} />}
 
         {uiState === 'ready' && (
-          <div className="hnm__grid">
+          <div className={`hnm__grid${currentSch ? '' : ' hnm__grid--map-centered'}`}>
 
             {/* 왼쪽 — 일정 카드 + 벤토 */}
             <div className="hnm__info-col">

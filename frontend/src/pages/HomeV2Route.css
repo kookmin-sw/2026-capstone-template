@@ -18,6 +18,35 @@
   top: 80px;
 }
 
+/* 일정 없는 날 — 지도/info-col 의 픽셀 너비는 2-col 모드와 동일하게 보존하면서
+   가로 위치만 가운데로 옮김. 너비가 안 바뀌므로 카카오맵이 컨테이너 크기 변화를
+   인지하지 못하고 relayout 도 불필요 → 타일 깨짐 회귀 없음.
+
+   2-col 모드: map-col 폭 = inside - 400(info) - 28(gap) = inside - 428
+   centered 모드: grid 단일 컬럼 = inside, map-col width = calc(100% - 428px)
+                 → inside - 428 = 동일 픽셀 너비. ✓
+
+   모바일 ≤860px 는 기존 단일 컬럼이므로 modifier 적용 안 함 (min-width: 861px 가드). */
+@media (min-width: 861px) {
+  .hnm__grid.hnm__grid--map-centered {
+    grid-template-columns: 1fr;
+  }
+  .hnm__grid--map-centered > .hnm__info-col,
+  .hnm__grid--map-centered > .hnm__map-col {
+    width: calc(100% - 428px);
+    justify-self: center;
+  }
+}
+
+/* 태블릿 ≤1100px 에서는 info-col 360 + gap 20 = 380 으로 변경됨. centered 모드도
+   동일 식으로 맞춤. */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .hnm__grid--map-centered > .hnm__info-col,
+  .hnm__grid--map-centered > .hnm__map-col {
+    width: calc(100% - 380px);
+  }
+}
+
 /* 정보 컬럼 */
 .hnm__info-col {
   display: flex;
