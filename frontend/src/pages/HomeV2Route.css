@@ -18,6 +18,35 @@
   top: 80px;
 }
 
+/* 일정 없는 날 — 지도/info-col 의 픽셀 너비는 2-col 모드와 동일하게 보존하면서
+   가로 위치만 가운데로 옮김. 너비가 안 바뀌므로 카카오맵이 컨테이너 크기 변화를
+   인지하지 못하고 relayout 도 불필요 → 타일 깨짐 회귀 없음.
+
+   2-col 모드: map-col 폭 = inside - 400(info) - 28(gap) = inside - 428
+   centered 모드: grid 단일 컬럼 = inside, map-col width = calc(100% - 428px)
+                 → inside - 428 = 동일 픽셀 너비. ✓
+
+   모바일 ≤860px 는 기존 단일 컬럼이므로 modifier 적용 안 함 (min-width: 861px 가드). */
+@media (min-width: 861px) {
+  .hnm__grid.hnm__grid--map-centered {
+    grid-template-columns: 1fr;
+  }
+  .hnm__grid--map-centered > .hnm__info-col,
+  .hnm__grid--map-centered > .hnm__map-col {
+    width: calc(100% - 428px);
+    justify-self: center;
+  }
+}
+
+/* 태블릿 ≤1100px 에서는 info-col 360 + gap 20 = 380 으로 변경됨. centered 모드도
+   동일 식으로 맞춤. */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .hnm__grid--map-centered > .hnm__info-col,
+  .hnm__grid--map-centered > .hnm__map-col {
+    width: calc(100% - 380px);
+  }
+}
+
 /* 정보 컬럼 */
 .hnm__info-col {
   display: flex;
@@ -278,6 +307,35 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  position: relative;   /* 일정 없는 날 .hnm__map-empty-overlay 의 absolute 기준점 */
+}
+
+/* 선택 날짜에 일정 없을 때 지도 패널 위에 덮는 오버레이 — 지도/폴리라인을
+   가리는 용도. KakaoMap 은 그대로 살아있고 표시 상태이므로 타일·애니메이션
+   회귀가 발생하지 않고, 사용자에게는 빈 상태 메시지만 보임. */
+.hnm__map-empty-overlay {
+  position: absolute;
+  inset: 0;
+  background: #FAF5EF;   /* 패널과 동일 배경 — 그 아래 지도가 비치지 않게 불투명 */
+  border-radius: 24px;   /* 패널 둥근 모서리와 정합 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10;
+}
+
+[data-theme="dark"] .hnm__map-empty-overlay {
+  background: #242220;   /* 다크모드 카드 톤 */
+}
+
+/* 오버레이 안에서는 .hnm__empty-day 의 자체 배경/그림자 제거 — 패널 배경과
+   같은 톤이라 카드 형태가 살아있으면 "카드 안의 카드" 처럼 보임. 그냥 메시지
+   + 버튼을 중앙 정렬로 표시. */
+.hnm__map-empty-overlay .hnm__empty-day {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 /* 범례 */
@@ -668,3 +726,87 @@
 [data-theme="dark"] .htl-item--active .htl-item__title,
 [data-theme="dark"] .htl-item--active .htl-item__depart,
 [data-theme="dark"] .htl-item--active .htl-item__arrive { color: var(--color-point); }
+
+/* ── 날짜 네비게이션 ──────────────────────────────── */
+.hnm__date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.hnm__date-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #FAF5EF;
+  border: none;
+  color: #5a5248;
+  cursor: pointer;
+  transition: background 0.1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.hnm__date-arrow:hover:not(:disabled) {
+  background: #EFE7DC;
+}
+.hnm__date-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.hnm__date-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  min-width: 100px;
+  text-align: center;
+}
+
+/* 선택 날짜에 일정이 없을 때 표시되는 작은 카드 — Calendar EmptyDayCard 와 동일 톤 */
+.hnm__empty-day {
+  background: #FAF5EF;
+  border-radius: 14px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
+}
+
+.hnm__empty-day__text {
+  font-size: 14px;
+  color: #888;
+  margin: 0;
+}
+
+/* 빈 상태 카드의 "일정 추가" 버튼 — 큰 박스 HomeEmpty 의 .state-box__btn 보다
+   작은 카드 톤에 맞춰 축소 (padding 8px 18px, font-size 13px) */
+.hnm__empty-day__btn {
+  margin-top: 12px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--color-point);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.hnm__empty-day__btn:hover  { opacity: 0.92; }
+.hnm__empty-day__btn:active { opacity: 0.8; }
+
+[data-theme="dark"] .hnm__date-arrow {
+  background: #2A2825;
+  color: #e8e4dc;
+}
+[data-theme="dark"] .hnm__date-arrow:hover:not(:disabled) {
+  background: #3a3530;
+}
+[data-theme="dark"] .hnm__date-label { color: #e8e4dc; }
+[data-theme="dark"] .hnm__empty-day { background: #2A2825; box-shadow: none; }
+[data-theme="dark"] .hnm__empty-day__text { color: #888; }
