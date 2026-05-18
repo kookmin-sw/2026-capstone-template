@@ -285,7 +285,7 @@ export default function HomeNoMap() {
         {uiState === 'empty'   && <HomeEmpty onCalendar={() => navigate('/calendar')} />}
 
         {uiState === 'ready' && (
-          <div className={`hnm__grid${currentSch ? '' : ' hnm__grid--no-map'}`}>
+          <div className="hnm__grid">
 
             {/* 왼쪽 — 일정 카드 + 벤토 */}
             <div className="hnm__info-col">
@@ -576,25 +576,15 @@ export default function HomeNoMap() {
                 </section>
               )}
 
-            </>) : (
-              <div className="hnm__empty-day">
-                <p className="hnm__empty-day__text">
-                  {calendarDayDiff(today, selectedDate) === 0
-                    ? '오늘 일정이 없어요!'
-                    : '이 날은 일정이 없어요'}
-                </p>
-                <button className="hnm__empty-day__btn" onClick={() => navigate('/calendar')}>
-                  일정 추가
-                </button>
-              </div>
-            )}
+            </>) : null}
 
             </div>{/* hnm__info-col */}
 
-            {/* 오른쪽 — 큰 지도. 일정 없는 날엔 CSS 로 display:none 처리해
-                KakaoMap 자체는 unmount 되지 않도록 함 — unmount 가 진행 중
-                폴리라인 애니메이션을 죽이던 회귀 방지 */}
-            <div className={`hnm__map-col${currentSch ? '' : ' hnm__map-col--hidden'}`}>
+            {/* 오른쪽 — 큰 지도. KakaoMap 은 currentSch 와 무관하게 항상 정상
+                마운트+표시 상태 유지. 일정 없는 날엔 panel 위에 오버레이를 덮어
+                가리는 방식으로 처리 — display:none / unmount 로 인한 타일·폴리라인
+                회귀를 원천 차단. */}
+            <div className="hnm__map-col">
               <div className="home__map-panel hnm-map-panel">
                 <div className="home__section-header">
                   <h2 className="home__section-title">경로 지도</h2>
@@ -612,6 +602,21 @@ export default function HomeNoMap() {
                   </svg>
                   내 위치 기준 · 승차 정류장까지 경로
                 </p>
+
+                {!currentSch && (
+                  <div className="hnm__map-empty-overlay">
+                    <div className="hnm__empty-day">
+                      <p className="hnm__empty-day__text">
+                        {calendarDayDiff(today, selectedDate) === 0
+                          ? '오늘 일정이 없어요!'
+                          : '이 날은 일정이 없어요'}
+                      </p>
+                      <button className="hnm__empty-day__btn" onClick={() => navigate('/calendar')}>
+                        일정 추가
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

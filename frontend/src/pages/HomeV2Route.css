@@ -12,26 +12,10 @@
   align-items: start;
 }
 
-/* 선택된 날짜에 일정이 없을 때 — info-col 만 중앙 정렬.
-   selector specificity 를 .hnm__grid 보다 한 단계 높여 (.hnm__grid.hnm__grid--no-map)
-   태블릿/모바일 미디어쿼리의 .hnm__grid 규칙보다 항상 우선 적용되도록. */
-.hnm__grid.hnm__grid--no-map {
-  grid-template-columns: minmax(0, 520px);
-  justify-content: center;
-}
-
 /* 지도 컬럼 — sticky */
 .hnm__map-col {
   position: sticky;
   top: 80px;
-}
-
-/* 일정 없는 날엔 KakaoMap 을 unmount 하지 않고 display:none 으로만 숨김.
-   unmount 시 KakaoMap useEffect 안의 폴리라인 그리기 애니메이션이 죽어
-   재마운트 후에도 빈 path 인 채로 남던 회귀를 차단. display:none 은 grid
-   layout 에서도 빠지므로 .hnm__grid--no-map 의 중앙 정렬은 그대로 동작. */
-.hnm__map-col--hidden {
-  display: none;
 }
 
 /* 정보 컬럼 */
@@ -294,6 +278,35 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  position: relative;   /* 일정 없는 날 .hnm__map-empty-overlay 의 absolute 기준점 */
+}
+
+/* 선택 날짜에 일정 없을 때 지도 패널 위에 덮는 오버레이 — 지도/폴리라인을
+   가리는 용도. KakaoMap 은 그대로 살아있고 표시 상태이므로 타일·애니메이션
+   회귀가 발생하지 않고, 사용자에게는 빈 상태 메시지만 보임. */
+.hnm__map-empty-overlay {
+  position: absolute;
+  inset: 0;
+  background: #FAF5EF;   /* 패널과 동일 배경 — 그 아래 지도가 비치지 않게 불투명 */
+  border-radius: 24px;   /* 패널 둥근 모서리와 정합 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10;
+}
+
+[data-theme="dark"] .hnm__map-empty-overlay {
+  background: #242220;   /* 다크모드 카드 톤 */
+}
+
+/* 오버레이 안에서는 .hnm__empty-day 의 자체 배경/그림자 제거 — 패널 배경과
+   같은 톤이라 카드 형태가 살아있으면 "카드 안의 카드" 처럼 보임. 그냥 메시지
+   + 버튼을 중앙 정렬로 표시. */
+.hnm__map-empty-overlay .hnm__empty-day {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 /* 범례 */
