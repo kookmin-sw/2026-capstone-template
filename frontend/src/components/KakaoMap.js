@@ -290,6 +290,28 @@ function KakaoMap({ center, myLocation, stops, segments }) {
     };
   }, []);
 
+  // 컨테이너가 hidden(width=0)에서 visible(width>0)로 전환되거나, 윈도우 리사이즈로
+  // 크기가 변할 때마다 map.relayout() 호출해서 카카오 SDK 가 컨테이너 크기를 다시
+  // 측정하도록. display:none 상태에서 초기화된 지도는 0×0 크기로 만들어져 타일이
+  // 좌상단만 그려지는 회귀를 차단.
+  //
+  // 첫 ResizeObserver fire 는 그냥 초기 측정값이므로 skip — mount 시점에 컨테이너가
+  // 이미 visible 이었다면 그 사이즈로 정상 생성됐을 것이고, hidden 이었다면
+  // mapInstanceRef.current 가 아직 null 이라 어차피 호출 불가.
+  useEffect(() => {
+    if (!mapRef.current || typeof ResizeObserver === 'undefined') return;
+    let firstFire = true;
+    const observer = new ResizeObserver(entries => {
+      if (firstFire) { firstFire = false; return; }
+      const width = entries[0]?.contentRect?.width ?? 0;
+      if (width > 0 && mapInstanceRef.current) {
+        mapInstanceRef.current.relayout();
+      }
+    });
+    observer.observe(mapRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="kakao-map-wrapper">
       <div ref={mapRef} className="kakao-map" />
