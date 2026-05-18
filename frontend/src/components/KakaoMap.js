@@ -69,6 +69,11 @@ function KakaoMap({ center, myLocation, stops, segments }) {
   const [mapReady, setMapReady] = useState(null);
 
   useEffect(() => {
+    console.log('[DEBUG poly2] effect run', {
+      segmentsLength: segments?.length,
+      lastContentKeyAtStart: lastContentKey.current,
+      hasMapInstance: !!mapInstanceRef.current,
+    });
     let initCancelled = false;   // 이 effect run 한정 — kakao SDK 로딩/redraw race 가드
     let pollTimer = null;
     let timeoutTimer = null;
@@ -78,7 +83,10 @@ function KakaoMap({ center, myLocation, stops, segments }) {
       if (!kakao || !kakao.maps) { setMapReady(false); return; }
 
       kakao.maps.load(() => {
-        if (initCancelled || !mapRef.current) return;
+        if (initCancelled || !mapRef.current) {
+          console.log('[DEBUG poly2] load cb early-return', { initCancelled, hasMapRef: !!mapRef.current });
+          return;
+        }
 
         // 동일 콘텐츠로 인한 부모 리렌더는 스킵 — 사용자의 줌/팬 + 진행 중인 애니메이션 보존
         const contentKey = JSON.stringify({
@@ -86,9 +94,17 @@ function KakaoMap({ center, myLocation, stops, segments }) {
           stops: stops?.map(s => [s.stopName, s.coordinates?.lat, s.coordinates?.lng]) ?? null,
           my: [myLocation.lat, myLocation.lng],
         });
+        console.log('[DEBUG poly2] contentKey computed', {
+          contentKey,
+          lastContentKey: lastContentKey.current,
+          equal: contentKey === lastContentKey.current,
+          hasMapInstance: !!mapInstanceRef.current,
+        });
         if (contentKey === lastContentKey.current && mapInstanceRef.current) {
+          console.log('[DEBUG poly2] gate: SKIP (contentKey same)');
           return;
         }
+        console.log('[DEBUG poly2] gate: PROCEED');
         lastContentKey.current = contentKey;
 
         // 콘텐츠가 실제로 바뀐 경우에만 이전 애니메이션 종료
@@ -127,7 +143,13 @@ function KakaoMap({ center, myLocation, stops, segments }) {
         animHandleRef.current = anim;
 
         // ── 경로 애니메이션 ──────────────────────────────────────────
+        console.log('[DEBUG poly2] segments branch?', {
+          hasSegments: !!segments,
+          length: segments?.length,
+          firstSeg: segments?.[0] ? { mode: segments[0].mode, pathLen: segments[0].path?.length } : null,
+        });
         if (segments && segments.length > 0) {
+          console.log('[DEBUG poly2] entering polyline branch');
 
           // 세그먼트별 촘촘한 좌표 배열
           const densePaths = segments.map(seg => densifyPath(seg.path, 80));
@@ -173,6 +195,10 @@ function KakaoMap({ center, myLocation, stops, segments }) {
             layersRef.current.push(pl);
             return pl;
           });
+          console.log('[DEBUG poly2] polylines created', {
+            count: polylines.length,
+            densePathLengths: densePaths.map(p => p.length),
+          });
 
           // 이동 점 오버레이
           const dotDiv = document.createElement('div');
@@ -192,13 +218,23 @@ function KakaoMap({ center, myLocation, stops, segments }) {
           let startTime   = null;
           let phase       = 'drawing';
 
+          let _logFirstFrame = true;
+          let _logFinishedDrawing = false;
           function animate(ts) {
-            if (anim.cancelled) return;
+            if (anim.cancelled) {
+              console.log('[DEBUG poly2] animate: cancelled, return', { phase });
+              return;
+            }
 
             if (phase === 'drawing') {
               if (!startTime) startTime = ts;
               const raw     = Math.min((ts - startTime) / DRAW_DUR, 1);
               const target  = Math.floor(easeInOut(raw) * totalPts);
+
+              if (_logFirstFrame) {
+                console.log('[DEBUG poly2] animate first frame', { totalPts, target });
+                _logFirstFrame = false;
+              }
 
               let drawn = 0;
               for (let si = 0; si < densePaths.length; si++) {
@@ -214,6 +250,10 @@ function KakaoMap({ center, myLocation, stops, segments }) {
               if (raw < 1) {
                 anim.rafId = requestAnimationFrame(animate);
               } else {
+                if (!_logFinishedDrawing) {
+                  console.log('[DEBUG poly2] drawing phase done → moving');
+                  _logFinishedDrawing = true;
+                }
                 phase     = 'moving';
                 startTime = null;
                 dotOverlay.setMap(map);
