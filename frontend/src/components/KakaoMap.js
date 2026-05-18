@@ -109,6 +109,10 @@ function KakaoMap({ center, myLocation, stops, segments }) {
 
         // 콘텐츠가 실제로 바뀐 경우에만 이전 애니메이션 종료
         const prevAnim = animHandleRef.current;
+        console.log('[DEBUG poly3] cancelling prev anim', {
+          prevHadRaf: prevAnim.rafId !== null,
+          prevAlreadyCancelled: prevAnim.cancelled,
+        });
         prevAnim.cancelled = true;
         if (prevAnim.rafId !== null) {
           cancelAnimationFrame(prevAnim.rafId);
@@ -199,6 +203,12 @@ function KakaoMap({ center, myLocation, stops, segments }) {
             count: polylines.length,
             densePathLengths: densePaths.map(p => p.length),
           });
+          // 폴리라인이 실제로 map 에 바인딩됐는지 — Polyline.getMap() 이 truthy 여야 화면에 그려짐
+          console.log('[DEBUG poly3] polylines map binding', {
+            getMapResults: polylines.map(pl => !!pl.getMap?.()),
+            initialPathLengths: polylines.map(pl => pl.getPath?.()?.length ?? 'no getPath'),
+            mapInstanceMatches: polylines.map(pl => pl.getMap?.() === map),
+          });
 
           // 이동 점 오버레이
           const dotDiv = document.createElement('div');
@@ -220,11 +230,20 @@ function KakaoMap({ center, myLocation, stops, segments }) {
 
           let _logFirstFrame = true;
           let _logFinishedDrawing = false;
+          let _logFirstSetPath = true;
+          let _frameCount = 0;
+          let _logQuarter = true;
+          let _logHalf = true;
+          let _logThreeQuarter = true;
           function animate(ts) {
             if (anim.cancelled) {
-              console.log('[DEBUG poly2] animate: cancelled, return', { phase });
+              console.log('[DEBUG poly3] animate: anim.cancelled → return', {
+                phase,
+                framesBeforeCancel: _frameCount,
+              });
               return;
             }
+            _frameCount += 1;
 
             if (phase === 'drawing') {
               if (!startTime) startTime = ts;
@@ -233,18 +252,46 @@ function KakaoMap({ center, myLocation, stops, segments }) {
 
               if (_logFirstFrame) {
                 console.log('[DEBUG poly2] animate first frame', { totalPts, target });
+                console.log('[DEBUG poly3] animate first frame ts', { ts, startTime, raw, target });
                 _logFirstFrame = false;
               }
 
               let drawn = 0;
+              let firstFrameSetPathLogged = false;
               for (let si = 0; si < densePaths.length; si++) {
                 if (drawn >= target) break;
                 const take = Math.min(target - drawn, densePaths[si].length);
-                polylines[si].setPath(
-                  densePaths[si].slice(0, take).map(([lng, lat]) =>
-                    new kakao.maps.LatLng(lat, lng))
-                );
+                const sliced = densePaths[si].slice(0, take).map(([lng, lat]) =>
+                  new kakao.maps.LatLng(lat, lng));
+                polylines[si].setPath(sliced);
+                if (_logFirstSetPath && !firstFrameSetPathLogged) {
+                  console.log('[DEBUG poly3] first setPath call', {
+                    segIdx: si,
+                    pathLen: sliced.length,
+                    polylineStillOnMap: !!polylines[si].getMap?.(),
+                  });
+                  firstFrameSetPathLogged = true;
+                }
                 drawn += take;
+              }
+              if (firstFrameSetPathLogged) _logFirstSetPath = false;
+
+              // 진행 중간 체크포인트 (1회씩만) — drawing 단계가 어디까지 가는지
+              if (_logQuarter && raw >= 0.25) {
+                console.log('[DEBUG poly3] drawing ~25%', { raw, target, totalPts, frame: _frameCount });
+                _logQuarter = false;
+              }
+              if (_logHalf && raw >= 0.5) {
+                console.log('[DEBUG poly3] drawing ~50%', {
+                  raw, target,
+                  polyMapBindings: polylines.map(p => !!p.getMap?.()),
+                  polyPathLens: polylines.map(p => p.getPath?.()?.length ?? '?'),
+                });
+                _logHalf = false;
+              }
+              if (_logThreeQuarter && raw >= 0.75) {
+                console.log('[DEBUG poly3] drawing ~75%', { raw, target });
+                _logThreeQuarter = false;
               }
 
               if (raw < 1) {
@@ -252,6 +299,11 @@ function KakaoMap({ center, myLocation, stops, segments }) {
               } else {
                 if (!_logFinishedDrawing) {
                   console.log('[DEBUG poly2] drawing phase done → moving');
+                  console.log('[DEBUG poly3] drawing complete final state', {
+                    polyMapBindings: polylines.map(p => !!p.getMap?.()),
+                    polyFinalPathLens: polylines.map(p => p.getPath?.()?.length ?? '?'),
+                    expectedLens: densePaths.map(p => p.length),
+                  });
                   _logFinishedDrawing = true;
                 }
                 phase     = 'moving';
@@ -270,7 +322,9 @@ function KakaoMap({ center, myLocation, stops, segments }) {
             }
           }
 
+          console.log('[DEBUG poly3] scheduling first rAF', { animObj: anim });
           anim.rafId = requestAnimationFrame(animate);
+          console.log('[DEBUG poly3] first rAF scheduled', { rafId: anim.rafId });
 
         } else {
           // ── 세그먼트 없을 때: 기존 정류장 마커 ────────────────────
@@ -291,7 +345,9 @@ function KakaoMap({ center, myLocation, stops, segments }) {
         }
 
         // 콘텐츠가 실제로 바뀐 경우에만 카메라 fit — 동일 콘텐츠 리렌더에서는 위에서 일찍 return 됨
+        console.log('[DEBUG poly3] before setBounds', { level: map.getLevel?.() });
         map.setBounds(bounds, 70, 70, 70, 70);
+        console.log('[DEBUG poly3] after setBounds', { level: map.getLevel?.() });
         setMapReady(true);
       });
     }
@@ -312,6 +368,10 @@ function KakaoMap({ center, myLocation, stops, segments }) {
       // 의도적으로 진행 중인 애니메이션은 건드리지 않음 — 부모의 transient 리렌더로
       // effect가 재실행되어도 콘텐츠 키가 동일하면 애니메이션이 그대로 이어져야 함.
       // 실제 unmount 정리는 아래의 마운트-only effect가 담당.
+      console.log('[DEBUG poly3] main effect cleanup (NOT touching anim)', {
+        currentAnimCancelled: animHandleRef.current?.cancelled,
+        currentAnimRafId: animHandleRef.current?.rafId,
+      });
       initCancelled = true;
       if (pollTimer) clearInterval(pollTimer);
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -321,6 +381,7 @@ function KakaoMap({ center, myLocation, stops, segments }) {
   // 마운트-only: 컴포넌트가 진짜 unmount될 때만 진행 중인 애니메이션 종료
   useEffect(() => {
     return () => {
+      console.log('[DEBUG poly3] mount-only cleanup (KakaoMap UNMOUNT) — killing anim');
       const a = animHandleRef.current;
       a.cancelled = true;
       if (a.rafId !== null) {
