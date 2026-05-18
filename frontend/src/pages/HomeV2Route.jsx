@@ -27,8 +27,6 @@ function formatDateLabel(date) {
   const today = startOfDay(new Date());
   const diff = calendarDayDiff(today, date);
   if (diff === 0) return '오늘';
-  if (diff === 1) return '내일';
-  if (diff === 2) return '모레';
   const dow = DAY_LABELS[date.getDay()];
   return `${date.getMonth() + 1}월 ${date.getDate()}일 (${dow})`;
 }
