@@ -52,6 +52,7 @@
  * @property {number|null}         estimatedDurationMinutes
  * @property {string|null}         recommendedDepartureTime   - ISO datetime
  * @property {DepartureAdvice|null} departureAdvice
+ * @property {boolean}             departureAdviceReliable    - v1.1.40: false 면 BE 가 userDepartureTime 자동 채움 → 비교 의미 X (FE 회색 처리 권고)
  * @property {number}              reminderOffsetMinutes
  * @property {string|null}         reminderAt                 - ISO datetime
  * @property {RoutineRule|null}    routineRule

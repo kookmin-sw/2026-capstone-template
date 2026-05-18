@@ -346,6 +346,8 @@ export default function HomeNoMap() {
                           departureMinutes={dep.lines}
                           departureUnit={dep.unit}
                           bufferMinutes={sch.reminderOffsetMinutes}
+                          departureAdvice={sch.departureAdvice}
+                          departureAdviceReliable={sch.departureAdviceReliable}
                         />
                       </div>
                     );

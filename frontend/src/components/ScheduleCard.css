@@ -125,6 +125,53 @@
   }
 }
 
+/* ── 출발 안내 칩 (departureAdvice) ─────────────────────────────────
+   ScheduleCard 의 배경이 파란 그라데이션이라 모든 variant 의 배경은
+   반투명 흰색 베이스, 글자는 흰색 + variant 별 색조 오버레이로 톤 차별화.
+   ScheduleCard 안에서만 적용되는 변형이므로 컴포넌트 스코프 클래스명 유지.
+*/
+.schedule-card__advice-chip {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* variant: 제때 (primary, 가장 무난) */
+.schedule-card__advice-chip--ontime {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* variant: 서둘러야 (차분한 따뜻한 톤 — 쨍한 빨강 X) */
+.schedule-card__advice-chip--warning {
+  background: rgba(254, 178, 102, 0.22);     /* 부드러운 amber */
+  border-color: rgba(254, 178, 102, 0.45);
+  color: #FFE2B8;
+}
+
+/* variant: 천천히 (차분한 세이지 톤 — 쨍한 초록 X) */
+.schedule-card__advice-chip--safe {
+  background: rgba(167, 224, 184, 0.20);     /* 부드러운 sage */
+  border-color: rgba(167, 224, 184, 0.40);
+  color: #DAF3E3;
+}
+
+/* variant: 회색 (departureAdviceReliable=false 케이스) */
+.schedule-card__advice-chip--muted {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.55);
+}
+
 /* 우측 영역 */
 .schedule-card__right {
   display: flex;

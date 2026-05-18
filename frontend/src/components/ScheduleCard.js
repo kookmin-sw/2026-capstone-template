@@ -1,7 +1,9 @@
 import React from 'react';
+import { getDepartureAdviceChip } from '../utils/departureAdvice';
 import './ScheduleCard.css';
 
-function ScheduleCard({ schedule, departureTime, departureMinutes, departureUnit = '후 출발', bufferMinutes, weather }) {
+function ScheduleCard({ schedule, departureTime, departureMinutes, departureUnit = '후 출발', bufferMinutes, departureAdvice, departureAdviceReliable, weather }) {
+  const adviceChip = getDepartureAdviceChip(departureAdvice, departureAdviceReliable);
   return (
     <div className="schedule-card">
       <div className="schedule-card__left">
@@ -16,6 +18,13 @@ function ScheduleCard({ schedule, departureTime, departureMinutes, departureUnit
           </svg>
           <span className="schedule-card__arrive">{schedule.arrivalTime}</span>
         </div>
+
+        {/* 출발 안내 칩 — departureAdvice 값에 따라 케이스별 색 */}
+        {adviceChip && (
+          <span className={`schedule-card__advice-chip schedule-card__advice-chip--${adviceChip.variant}`}>
+            {adviceChip.label}
+          </span>
+        )}
 
         {/* 출발지 → 목적지 */}
         <div className="schedule-card__route">

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { CalendarSkeletons, ErrorState } from '../components/StateUI';
 import { scheduleActiveOnDate, getSchedulesForDate } from '../utils/scheduleFilter';
+import { getDepartureAdviceChip } from '../utils/departureAdvice';
 import './Calendar.css';
 
 /* ================================================================
@@ -791,6 +792,7 @@ function ScheduleAccordion({ schedule, onEdit, onDelete, todayDow }) {
     : (schedule.arrivalTime ? [DAY_KEYS[new Date(schedule.arrivalTime).getDay()]] : []);
   const originName = schedule.originName ?? schedule.origin?.name ?? '';
   const destName   = schedule.destinationName ?? schedule.destination?.name ?? '';
+  const adviceChip = getDepartureAdviceChip(schedule.departureAdvice, schedule.departureAdviceReliable);
 
   return (
     <div className="sac" onClick={() => setOpen(o => !o)}>
@@ -819,6 +821,15 @@ function ScheduleAccordion({ schedule, onEdit, onDelete, todayDow }) {
           </span>
         )}
       </div>
+
+      {/* 출발 안내 칩 — 카드가 접혀 있어도 항상 보임 */}
+      {adviceChip && (
+        <div className="sac-advice">
+          <span className={`sac-advice__chip sac-advice__chip--${adviceChip.variant}`}>
+            {adviceChip.label}
+          </span>
+        </div>
+      )}
 
       {/* 3줄: 요일 텍스트 */}
       <div className="sac-days">

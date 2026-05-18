@@ -1451,6 +1451,48 @@
 }
 
 
+/* ── 출발 안내 칩 (departureAdvice) — 카드 내부 row ──────────────────
+   ScheduleAccordion 안에서만 사용. 카드 배경(라이트 #FAF5EF, 다크 #2A2825) 위에서
+   가독성 확보. 쨍한 원색 회피, 차분한 톤. */
+.sac-advice {
+  margin-top: 8px;
+}
+
+.sac-advice__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* variant: 제때 (primary 톤) */
+.sac-advice__chip--ontime {
+  background: var(--color-point-bg);
+  color: var(--color-point);
+}
+
+/* variant: 서둘러야 (차분한 brick / amber 톤) */
+.sac-advice__chip--warning {
+  background: #FCEEDD;
+  color: #B85C1F;
+}
+
+/* variant: 천천히 (차분한 sage 톤) */
+.sac-advice__chip--safe {
+  background: #E6F2E9;
+  color: #3F7A4E;
+}
+
+/* variant: 회색 (departureAdviceReliable=false 케이스) */
+.sac-advice__chip--muted {
+  background: #ECEAE5;
+  color: #8A847B;
+}
+
+
 /* ── 다크모드 ── */
 [data-theme="dark"] .sac              { background: #2A2825; box-shadow: none; }
 [data-theme="dark"] .sac:active       { background: #333027; }
@@ -1466,6 +1508,11 @@
 [data-theme="dark"] .sac-depart__sub  { color: #666; }
 [data-theme="dark"] .sac-divider      { background: #3a3835; }
 [data-theme="dark"] .sac-btn--edit    { background: #333; color: #e8e4dc; }
+
+[data-theme="dark"] .sac-advice__chip--ontime  { background: var(--color-point-bg); color: var(--color-point); }
+[data-theme="dark"] .sac-advice__chip--warning { background: #3a2c20; color: #E6A35F; }
+[data-theme="dark"] .sac-advice__chip--safe    { background: #233028; color: #7CC290; }
+[data-theme="dark"] .sac-advice__chip--muted   { background: #333027; color: #888379; }
 
 /* ================================================================
    iOS-style Inline Time Wheel Picker
